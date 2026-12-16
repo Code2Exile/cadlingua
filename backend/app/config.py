@@ -67,7 +67,8 @@ class Settings:
 
         return cls(
             deepl_api_key=os.environ.get("DEEPL_API_KEY", ""),
-            target_lang=os.environ.get("TARGET_LANG", "DE"),
+            # as the engine normalises it: what start-up validates is what every request uses
+            target_lang=os.environ.get("TARGET_LANG", "DE").strip().upper(),
             source_lang=os.environ.get("SOURCE_LANG", "ES"),
             glossary_ids=glossary_ids,
             use_mock=use_mock,

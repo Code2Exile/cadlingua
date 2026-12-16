@@ -11,11 +11,14 @@ STACK_RX = re.compile(r"\\S[^;]*[\^/#][^;]*;")
 
 
 NBSP = "\u00a0"
-_PARAGRAPH = "\\P"
 _NBSP_CODE = "\\~"
 
+# Codes that break the line: paragraph, column, dimension wrap. Each is written back in its place.
+_BREAK_CODES = frozenset("PNX")
+BREAKS = frozenset("\\" + code for code in _BREAK_CODES)
+
 # Inline codes that are complete in two characters (every other alphabetic code ends at a ";").
-_TWO_CHARACTER_CODES = frozenset("LlOoKkNX")
+_TWO_CHARACTER_CODES = frozenset("LlOoKk")
 
 
 def tokenize_mtext(mtext: str) -> list[dict]:
@@ -27,7 +30,10 @@ def tokenize_mtext(mtext: str) -> list[dict]:
 
         if char == "\\" and i + 1 < len(mtext):
             code = mtext[i + 1]
-            if code == "P":
+            if code in _BREAK_CODES:
+                # A new paragraph (P), a new column (N) or the wrap of a dimension text (X): a
+                # line break for whoever reads the text. Read as nothing, a column break glued
+                # the last word of one column to the first of the next ("Line 1Line 2").
                 tokens.append({"raw": mtext[i:i + 2], "visible": "\n"})
                 i += 2
                 continue
@@ -57,10 +63,10 @@ def tokenize_mtext(mtext: str) -> list[dict]:
                 i += 7
                 continue
             if code in _TWO_CHARACTER_CODES:
-                # Underline (L l), overline (O o), strike-through (K k), column break (N) and
-                # dimension wrap (X) are two characters with no ";" after them. Looking for a
-                # ";" swallowed the text that follows, a whole underlined heading, as if it
-                # were part of the code: it was never sent to the translator.
+                # Underline (L l), overline (O o) and strike-through (K k) are two characters
+                # with no ";" after them. Looking for a ";" swallowed the text that follows, a
+                # whole underlined heading, as if it were part of the code: it was never sent
+                # to the translator.
                 tokens.append({"raw": mtext[i:i + 2], "visible": ""})
                 i += 2
                 continue
@@ -89,15 +95,15 @@ def _is_hex4(chunk: str) -> bool:
 def format_displaced(original: str | None, final: str | None) -> bool:
     """True when writing `final` moved or dropped inline format that `original` had.
 
-    A translation is written as one piece per paragraph, at the first text of that paragraph.
-    A code that sat between two pieces of text of the same paragraph (a colour or a height
-    around one word, a column break) therefore no longer wraps what it wrapped. Also true when
-    paragraph breaks or non-breaking spaces were lost on the way.
+    A translation is written as one piece per line (paragraph, column or dimension line), at
+    the first text of that line. A code that sat between two pieces of text of the same line
+    (a colour or a height around one word) therefore no longer wraps what it wrapped. Also true
+    when a paragraph break, a column break or a non-breaking space was lost on the way.
     """
     tokens = tokenize_mtext(original or "")
     text_seen = code_after_text = False
     for token in tokens:
-        if token["raw"] == _PARAGRAPH:
+        if token["raw"] in BREAKS:
             text_seen = code_after_text = False
         elif token["visible"]:
             if code_after_text:
@@ -110,7 +116,7 @@ def format_displaced(original: str | None, final: str | None) -> bool:
     def count(sequence, raw):
         return sum(1 for token in sequence if token["raw"] == raw)
 
-    return (count(tokens, _PARAGRAPH) != count(written, _PARAGRAPH)
+    return (any(count(tokens, code) != count(written, code) for code in BREAKS)
             or count(tokens, _NBSP_CODE) > count(written, _NBSP_CODE))
 
 

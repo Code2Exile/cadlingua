@@ -155,6 +155,29 @@ def test_a_target_deepl_would_refuse_stops_before_any_work():
     print("  [PASS] --target EN, pt, german: one ERROR line, exit 1, nothing written; en-gb works")
 
 
+def test_the_target_is_normalised_before_it_is_checked_and_used():
+    """`--target " de "` passed the check (which looked at a trimmed copy) and went on with its
+    spaces: into the output file name, the manifest and the call to DeepL. And `es-419`, a target
+    DeepL has, was refused because the pattern took letters only as a region."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for given, expected in ((" de ", "DE"), ("es-419", "ES-419"), ("zh-hans", "ZH-HANS")):
+            folder = Path(tmp) / expected
+            r = _cli(str(PIECE), "--target", given, "--output-dir", str(folder))
+            assert r.returncode == 0, (given, r.returncode, r.stderr[-300:])
+            summary = json.loads(r.stdout)
+            assert summary["target_lang"] == expected, (given, summary["target_lang"])
+            names = sorted(p.name for p in folder.iterdir())
+            assert names == [f"demo_piece_es_{expected}.dxf", f"demo_piece_es_{expected}.dxf.manifest.json"], names
+            manifest = json.loads(Path(summary["manifest"]).read_text(encoding="utf-8"))
+            assert manifest["target_lang"] == expected
+        for bad in ("es-41", "e-419", "es-4199", "de de"):
+            r = _cli(str(PIECE), "--target", bad, "--output-dir", str(Path(tmp) / "bad"))
+            assert r.returncode == 1 and "target_lang must be a language code" in r.stderr, (bad, r.returncode)
+        assert not (Path(tmp) / "bad").exists()
+    print("  [PASS] --target ' de ' -> DE, es-419 -> ES-419, zh-hans -> ZH-HANS in the summary, the manifest "
+          "and the file name; es-41, e-419, es-4199 and 'de de' are refused")
+
+
 def test_require_complete_fails_an_unattended_run_that_is_not_complete():
     with tempfile.TemporaryDirectory() as tmp:
         # demo_piece_es has a label to review (a flattened stacked tolerance)
@@ -176,6 +199,7 @@ def test_require_complete_fails_an_unattended_run_that_is_not_complete():
 if __name__ == "__main__":
     import traceback
     tests = [test_a_target_deepl_would_refuse_stops_before_any_work,
+             test_the_target_is_normalised_before_it_is_checked_and_used,
              test_require_complete_fails_an_unattended_run_that_is_not_complete,
              test_manifest_is_written_next_to_the_output_by_default,
              test_manifest_option_and_clean_run_without_warning,

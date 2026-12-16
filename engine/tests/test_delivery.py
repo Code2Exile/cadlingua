@@ -46,13 +46,13 @@ def drawing(path: Path, texts=("TAPA DEL DEPOSITO", "VALVULA DE SEGURIDAD", "R5"
     doc.saveas(str(path))
 
 
-def translate(src: Path, out: Path, translator_class=None, **config):
+def translate(src: Path, out: Path, translator_class=None, manifest_path=None, **config):
     """runtime.translate_file (what the CLI calls) with a stand-in translator class."""
     saved = demo.DemoTranslator
     if translator_class is not None:
         demo.DemoTranslator = translator_class
     try:
-        return runtime.translate_file(src, out, {**CONFIG, **config})
+        return runtime.translate_file(src, out, {**CONFIG, **config}, manifest_path=manifest_path)
     finally:
         demo.DemoTranslator = saved
 
@@ -119,9 +119,53 @@ def test_the_original_is_never_overwritten():
           "the manifest's input hash is the one from before the run")
 
 
+def test_the_manifest_never_replaces_a_drawing():
+    """`--manifest plan.dxf` wrote the JSON manifest over the original drawing and exited 0."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = Path(tmp) / "plan.dxf", Path(tmp) / "plan_DE.dxf"
+        drawing(src)
+        before = _sha(src)
+        env = {k: v for k, v in os.environ.items() if k != "DEEPL_API_KEY"}
+        env.update(ENGINE_DEMO="1", PYTHONIOENCODING="utf-8")
+
+        def cli(*args):
+            return subprocess.run([sys.executable, "-m", "cadlingua.cli", str(src), "--target", "DE", *args],
+                                  cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+        # the manifest on the input drawing, spelled two ways
+        for manifest in (src, Path(tmp) / "sub" / ".." / "plan.dxf"):
+            (Path(tmp) / "sub").mkdir(exist_ok=True)
+            r = cli("-o", str(out), "--manifest", str(manifest))
+            assert r.returncode == 1 and r.stdout.strip() == "", (r.returncode, r.stdout[:200])
+            assert "ERROR: The manifest path is the input drawing itself" in r.stderr, r.stderr[-300:]
+            assert _sha(src) == before, "the original drawing was replaced by the manifest"
+            assert not out.exists(), "the drawing was translated although the run was refused"
+
+        # the manifest on the output drawing
+        r = cli("-o", str(out), "--manifest", str(out))
+        assert r.returncode == 1 and "ERROR: The manifest path is the output drawing itself" in r.stderr, r.stderr[-300:]
+        assert not out.exists() and _sha(src) == before
+
+        # and through the function the CLI calls
+        try:
+            translate(src, out, manifest_path=src)
+            raise AssertionError("translate_file accepted the input drawing as manifest path")
+        except ValueError as exc:
+            assert "does not overwrite a drawing" in str(exc), str(exc)
+        assert _sha(src) == before
+
+        # a manifest elsewhere still works
+        r = cli("-o", str(out), "--manifest", str(Path(tmp) / "plan.report.json"))
+        assert r.returncode == 0 and out.is_file() and (Path(tmp) / "plan.report.json").is_file(), r.stderr[-300:]
+        assert ezdxf.readfile(str(src)) and _sha(src) == before
+    print("  [PASS] --manifest on the input drawing (2 spellings) or on the output drawing: refused before "
+          "the drawing is read, exit 1, original intact; a manifest elsewhere works")
+
+
 if __name__ == "__main__":
     import traceback
-    tests = [test_total_translator_failure_delivers_nothing, test_the_original_is_never_overwritten]
+    tests = [test_total_translator_failure_delivers_nothing, test_the_original_is_never_overwritten,
+             test_the_manifest_never_replaces_a_drawing]
     failed = 0
     for fn in tests:
         try:

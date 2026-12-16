@@ -65,12 +65,11 @@ def test_two_character_codes_do_not_swallow_text():
     assert mtext_plain("\\LVálvula de seguridad\\l; revisar cada año") == "Válvula de seguridad; revisar cada año"
     assert mtext_plain("\\OSin presión\\o y con ;caudal") == "Sin presión y con ;caudal"
     assert mtext_plain("\\KAnulado\\k: ver plano 2;") == "Anulado: ver plano 2;"
-    assert mtext_plain("Columna 1\\NColumna 2; fin") == "Columna 1Columna 2; fin"
     # codes that do end at a ";" are still read whole
     assert mtext_plain("\\fArial|b1|i0;Texto \\H1.5x;alto \\C1;rojo") == "Texto alto rojo"
     raws = [t["raw"] for t in tokenize_mtext("\\LA\\l")]
     assert raws == ["\\L", "A", "\\l"], raws
-    print("  [PASS] \\L \\l \\O \\o \\K \\k \\N are two characters; the text after them stays visible")
+    print("  [PASS] \\L \\l \\O \\o \\K \\k are two characters; the text after them stays visible")
 
 
 def test_underlined_heading_reaches_the_translator_and_keeps_its_format():
@@ -107,7 +106,7 @@ class _PlainSpaces(Recorder):
 def test_format_that_moved_or_was_lost_is_to_review_not_translated():
     moved = ["Tubo {\\C1;rojo} de acero",              # colour around one word
              "Texto \\H1.5x;alto y normal",            # height from the middle on
-             "Columna uno\\NColumna dos"]              # column break between two pieces
+             "Antes \\Lsubrayado\\l y despues"]       # underline around one word
     kept = ["{\\fArial|b1;TUBO DE ACERO}",             # format around the whole label
             "\\H2.5x;TITULO DEL PLANO\\P\\H1.5x;Texto del plano",   # one format per paragraph
             HEADING]
@@ -118,13 +117,34 @@ def test_format_that_moved_or_was_lost_is_to_review_not_translated():
     assert saved[0] == "[DE] Tubo rojo de acero{\\C1;}", saved[0]     # what is written: colour stranded
     assert manifest["coverage"] == "needs_review", manifest["coverage"]
 
-    manifest, _, saved = run(["Tubo\\~de\\~acero inoxidable", "Linea uno\\PLinea dos\\PLinea tres"],
-                             translator=_PlainSpaces())
+    manifest, _, saved = run(["Tubo\\~de\\~acero inoxidable", "Linea uno\\PLinea dos\\PLinea tres",
+                              "Columna uno\\NColumna dos"], translator=_PlainSpaces())
     states = [(label["state"], label["reason"]) for label in manifest["labels"]]
-    assert states == [("needs_review", "inline_format_moved")] * 2, states
-    assert saved == ["[DE] Tubo de acero inoxidable", "[DE] Linea uno Linea dos Linea tres"], saved
-    print("  [PASS] a code between two pieces of text, a lost non-breaking space or a lost paragraph "
-          "break: needs_review / inline_format_moved; format around a whole label or paragraph: translated")
+    assert states == [("needs_review", "inline_format_moved")] * 3, states
+    assert saved == ["[DE] Tubo de acero inoxidable", "[DE] Linea uno Linea dos Linea tres",
+                     "[DE] Columna uno Columna dos"], saved
+    print("  [PASS] a code between two pieces of text, a lost non-breaking space, paragraph break or "
+          "column break: needs_review / inline_format_moved; format around a whole label or line: translated")
+
+
+def test_a_column_break_separates_the_lines_and_stays_in_place():
+    """`\\N` starts a new column. Read as nothing, it glued the last word of one column to the
+    first of the next ("Line 1Line 2" went to the translator) and was written back after the text."""
+    assert mtext_plain("Columna 1\\NColumna 2; fin") == "Columna 1\nColumna 2; fin"
+    assert mtext_plain("<>\\X(REF)") == "<>\n(REF)"                    # the wrap of a dimension text
+    contents = ["Linea uno\\NLinea dos",
+                "Linea 1\\PLinea 2\\NLinea 3\\PLinea 4",
+                "\\fArial|b1;TITULO\\N\\fArial|b0;Texto de la segunda columna"]
+    manifest, translator, saved = run(contents)
+    assert translator.sent == ["Linea uno\nLinea dos", "Linea 1\nLinea 2\nLinea 3\nLinea 4",
+                               "TITULO\nTexto de la segunda columna"], translator.sent
+    assert saved == ["[DE] Linea uno\\N[DE] Linea dos",
+                     "[DE] Linea 1\\P[DE] Linea 2\\N[DE] Linea 3\\P[DE] Linea 4",
+                     "\\fArial|b1;[DE] TITULO\\N\\fArial|b0;[DE] Texto de la segunda columna"], saved
+    assert [(label["state"], label["reason"]) for label in manifest["labels"]] == [("translated", "translated")] * 3
+    assert manifest["coverage"] == "complete" and manifest["validation"]["status"] == "passed"
+    print("  [PASS] column break: the translator gets the two lines apart, and the break is written back "
+          "where it was, each column keeping its own format")
 
 
 if __name__ == "__main__":
@@ -132,7 +152,8 @@ if __name__ == "__main__":
     tests = [test_two_character_codes_do_not_swallow_text,
              test_underlined_heading_reaches_the_translator_and_keeps_its_format,
              test_non_breaking_space_is_read_and_written_back,
-             test_format_that_moved_or_was_lost_is_to_review_not_translated]
+             test_format_that_moved_or_was_lost_is_to_review_not_translated,
+             test_a_column_break_separates_the_lines_and_stays_in_place]
     failed = 0
     for fn in tests:
         try:

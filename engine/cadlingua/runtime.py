@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .engines.deepl_glossary_manager import DeepLGlossaryManager
-from .engines.dxf_translator import DWGDXFTranslator
+from .engines.dxf_translator import DWGDXFTranslator, _same_file
 from .manifest import default_manifest_path, summary_of, write_manifest
 from .postconditions import DeliveryRejected
 
@@ -100,14 +100,20 @@ def save_json(path: Path, data: Any) -> None:
     tmp_path.replace(path)
 
 
-_TARGET_LANG_RX = re.compile(r"^[A-Z]{2}(-[A-Z]{2,4})?$")
+# The shape of a DeepL target code: DE, EN-GB, ZH-HANS, and a numeric region such as ES-419.
+_TARGET_LANG_RX = re.compile(r"^[A-Z]{2}(-(?:[A-Z]{2,4}|[0-9]{3}))?$")
 # DeepL takes these two only with a region as a target; the bare code is an error at the first call.
 REGION_REQUIRED = {"EN": "EN-GB or EN-US", "PT": "PT-PT or PT-BR"}
 
 
+def normalize_target_lang(value: str | None) -> str:
+    """The code as it is used from here on: no spaces around it, upper case (" de " -> "DE")."""
+    return (value or "").strip().upper()
+
+
 def target_lang_error(value: str | None) -> str | None:
     """Why `value` cannot be a target language, in the words the web app uses, or None."""
-    code = (value or "").strip().upper()
+    code = normalize_target_lang(value)
     if not _TARGET_LANG_RX.match(code):
         return "target_lang must be a language code such as DE, FR or EN-GB."
     if code in REGION_REQUIRED:
@@ -207,8 +213,11 @@ def prepare_config(
         config.pop("source_lang", None)
 
     if target_lang:
-        config["target_lang"] = target_lang.upper()
-    problem = target_lang_error(config.get("target_lang"))
+        config["target_lang"] = target_lang
+    # Normalised BEFORE it is checked and used: what is validated is what names the output file
+    # and what DeepL receives (" de " used to pass the check and travel on with its spaces).
+    config["target_lang"] = normalize_target_lang(config.get("target_lang"))
+    problem = target_lang_error(config["target_lang"])
     if problem:         # before any drawing is read or any label is sent
         raise ConfigError(problem)
 
@@ -291,6 +300,13 @@ def translate_file(input_path: str | Path, output_path: str | Path, config: dict
         from .demo import DemoTranslator
         translator.translator = DemoTranslator()
     target = Path(manifest_path) if manifest_path else default_manifest_path(output_path)
+    for role, drawing in (("input drawing", input_path), ("output drawing", output_path)):
+        if _same_file(target, Path(drawing)):
+            # Writing the manifest there would replace the drawing with a JSON file.
+            raise ValueError(
+                f"The manifest path is the {role} itself ({target}). Choose another name for the "
+                f"manifest: CADlingua does not overwrite a drawing with it."
+            )
     error = None
     result = None
     try:

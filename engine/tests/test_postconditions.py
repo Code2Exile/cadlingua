@@ -242,6 +242,106 @@ def test_validator_jumps_when_the_saved_file_has_other_geometry_or_tables():
           "REJECTED by saved_file_matches, no temporary file left")
 
 
+def _r12_drawing(path: Path, with_handles: bool) -> None:
+    """TEXT and LINE as DXF R12: written by ezdxf with handles, or exported without any."""
+    if with_handles:
+        doc = ezdxf.new("R12", setup=True)
+    else:
+        doc = ezdxf.new("R2018", setup=True)
+    doc.modelspace().add_text("BOMBA DE AGUA")
+    doc.modelspace().add_line((0, 0), (100, 0))
+    if with_handles:
+        doc.saveas(str(path))
+    else:
+        from ezdxf.addons import r12export
+        r12export.saveas(doc, str(path))
+
+
+def test_r12_drawings_are_delivered_and_really_compared():
+    """DXF R12. (1) ezdxf stamps an R12 file in the XDATA of the model space block, not in a
+    DICTIONARYVAR: the saved-file check saw the time change and rejected every R12 drawing.
+    (2) An R12 file may have no handles at all: the check then had one to three objects to
+    compare and passed whatever the file held. Objects without a handle are compared by position."""
+    from cadlingua.dxf_raw import raw_fingerprints
+
+    for with_handles in (True, False):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
+            _r12_drawing(src, with_handles)
+            assert ezdxf.readfile(str(src)).dxfversion == "AC1009"
+            engine = make_engine()
+            engine.translate_document(src, out)                  # (1) used to raise DeliveryRejected
+            assert engine.manifest["validation"]["status"] == "passed", engine.manifest["validation"]
+            assert out.is_file() and engine.manifest["counts"]["translated"] == 1
+            # (2) the entities are in the comparison, by handle or, in a file without handles, by position
+            for name, compared in (("input", raw_fingerprints(src)), ("output", raw_fingerprints(out))):
+                kinds = [kind for kind, _digest, _extra in compared.values()]
+                assert "TEXT" in kinds and "LINE" in kinds, (name, sorted(set(kinds)))
+            by_position = [key.startswith("@") for key, value in raw_fingerprints(src).items()
+                           if value[0] in ("TEXT", "LINE")]
+            assert by_position == [not with_handles] * 2, (with_handles, by_position)
+
+        # a save that moves the LINE is caught in both kinds of R12 file
+        class BadSave(type(make_engine())):
+            def _save_document(self, doc, path):
+                doc.modelspace().query("LINE").first.dxf.end = (999, 999)
+                super()._save_document(doc, path)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
+            _r12_drawing(src, with_handles)
+            engine = BadSave({"deepl_api_key": "demo", "target_lang": "DE", "source_lang": "ES",
+                              "use_glossaries": False, "disable_langdetect": True})
+            engine.translator = DemoTranslator()
+            try:
+                engine.translate_document(src, out)
+                raise AssertionError(f"R12 (handles: {with_handles}): a moved LINE was delivered")
+            except DeliveryRejected as exc:
+                assert _failed_checks(exc.manifest) == {"saved_file_matches"}, _failed_checks(exc.manifest)
+                assert any("LINE" in v["detail"] for v in exc.manifest["validation"]["violations"])
+    print("  [PASS] DXF R12 with and without handles: a correct translation is delivered, and a LINE "
+          "moved while saving is rejected (objects without a handle are compared by position)")
+
+
+def test_every_corpus_drawing_exported_as_r12_is_delivered():
+    """An R12 file without handles gets new ones when it is read back, so labels paired by handle
+    looked "missing in the saved file": 9 of the 17 corpus drawings were rejected as R12. With the
+    same holders in the same order they are paired by position, and a changed text is still caught."""
+    from ezdxf.addons import r12export
+
+    with tempfile.TemporaryDirectory() as tmp:
+        delivered = 0
+        for index, source in enumerate(CORPUS):
+            src, out = Path(tmp) / f"r12_{index}.dxf", Path(tmp) / f"r12_{index}_DE.dxf"
+            r12export.saveas(ezdxf.readfile(str(source)), str(src))
+            engine = make_engine("EN" if "web" in source.parts else "ES")
+            engine.translate_document(src, out)
+            assert engine.manifest["validation"]["status"] == "passed", (source.name, engine.manifest["validation"])
+            delivered += out.is_file()
+        assert delivered == len(CORPUS) == 17, (delivered, len(CORPUS))
+
+        # the control: a save that writes another text into such a file is rejected
+        class BadSave(type(make_engine())):
+            def _save_document(self, doc, path):
+                doc.modelspace().query("INSERT").first.attribs[0].dxf.text = "ANOTHER TEXT"
+                super()._save_document(doc, path)
+
+        attrib = next(p for p in CORPUS if p.name == "attrib-2018.dxf")
+        src, out = Path(tmp) / "attrib_r12.dxf", Path(tmp) / "attrib_r12_DE.dxf"
+        r12export.saveas(ezdxf.readfile(str(attrib)), str(src))
+        engine = BadSave({"deepl_api_key": "demo", "target_lang": "DE", "source_lang": "EN",
+                          "use_glossaries": False, "disable_langdetect": True})
+        engine.translator = DemoTranslator()
+        try:
+            engine.translate_document(src, out)
+            raise AssertionError("a text changed while saving an R12 file without handles was delivered")
+        except DeliveryRejected as exc:
+            assert "saved_file_matches" in _failed_checks(exc.manifest), _failed_checks(exc.manifest)
+            assert any("ANOTHER TEXT" in v["detail"] for v in exc.manifest["validation"]["violations"])
+    print(f"  [PASS] the {len(CORPUS)} corpus drawings exported as R12 (no handles): all delivered; "
+          "a text changed while saving one of them is rejected")
+
+
 def _record(slot, original, final, state="translated", action="translated", **extra) -> LabelRecord:
     return LabelRecord(handle=slot.handle, container=slot.container, container_kind=slot.container_kind,
                        entity_type=slot.entity_type, field=slot.field, state=state, reason=state,
@@ -353,7 +453,7 @@ class _Polish(DemoTranslator):
 def test_characters_outside_the_code_page_are_not_a_mismatch():
     """In a DXF older than R2007 ezdxf writes such a character as backslash-U+XXXX and reads it
     back that way. The saved-file check compared it literally and rejected a correct drawing."""
-    for version in ("R2000", "R2004", "R2007", "R2018"):
+    for version in ("R12", "R2000", "R2004", "R2007", "R2018"):
         with tempfile.TemporaryDirectory() as tmp:
             src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
             doc = ezdxf.new(version, setup=True)
@@ -365,12 +465,12 @@ def test_characters_outside_the_code_page_are_not_a_mismatch():
             assert engine.manifest["labels"][0]["final"] == _Polish.TEXT
             raw = out.read_bytes()
             saved = ezdxf.readfile(str(out)).modelspace().query("TEXT").first.dxf.text
-            if version in ("R2000", "R2004"):
+            if version in ("R12", "R2000", "R2004"):
                 assert b"U+017A" in raw.upper() and "U+" in saved, version     # written as code points
             else:
                 assert saved == _Polish.TEXT, (version, saved)
             assert _decode_code_points(saved) == _Polish.TEXT, (version, saved)
-    print("  [PASS] Polish answer on R2000, R2004, R2007 and R2018: delivered; on the old versions the file "
+    print("  [PASS] Polish answer on R12, R2000, R2004, R2007 and R2018: delivered; on the old versions the file "
           "holds the characters as code points and the check reads them as the same text")
 
 
@@ -413,6 +513,8 @@ if __name__ == "__main__":
              test_validator_jumps_when_a_dimension_is_touched, test_validator_jumps_when_geometry_moves,
              test_validator_jumps_when_the_saved_file_differs,
              test_validator_jumps_when_the_saved_file_has_other_geometry_or_tables,
+             test_r12_drawings_are_delivered_and_really_compared,
+             test_every_corpus_drawing_exported_as_r12_is_delivered,
              test_each_check_catches_its_own_violation,
              test_protected_tokens, test_short_units_next_to_a_number_are_protected]
     failed = 0

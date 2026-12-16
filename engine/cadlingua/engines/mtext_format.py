@@ -1,7 +1,7 @@
 """Writing a translation back into MTEXT content without losing its inline format codes."""
 import re
 
-from ..mtext import NBSP, tokenize_mtext
+from ..mtext import BREAKS, NBSP, tokenize_mtext
 
 
 class MTextFormatMixin:
@@ -28,7 +28,9 @@ class MTextFormatMixin:
             return original
 
         # H2: detect \P paragraph splits and attempt structure-preserving replacement.
-        paragraph_split_idxs = [i for i, t in enumerate(tokens) if t["raw"] == r"\P"]
+        # A paragraph break, a column break and a dimension wrap all split the text into lines;
+        # each is written back as the code it was, in its place.
+        paragraph_split_idxs = [i for i, t in enumerate(tokens) if t["raw"] in BREAKS]
         translated_parts = translated_text.split("\n")
         if (paragraph_split_idxs
                 and len(translated_parts) == len(paragraph_split_idxs) + 1):
@@ -48,7 +50,7 @@ class MTextFormatMixin:
             para_idx = 0
             for index, token in enumerate(tokens):
                 if index in split_set:
-                    rendered.append(r"\P")
+                    rendered.append(token["raw"])
                     para_idx += 1
                     continue
                 if token["visible"]:
