@@ -37,6 +37,12 @@ All notable changes to this project are documented here. The format follows
   response header is gone too; glossaries come from `GLOSSARY_<SRC>_<TGT>`. The CSP no longer allows Supabase.
 
 ### Changed
+- `engine/cadlingua/engines/dxf_translator.py` (1166 lines, one class doing six things) is split by
+  concern. Each method moved as it was, into one mixin per file: `rules.py` (what is kept and what
+  counts as language), `classify.py` (translate or keep, source language), `translate_call.py` (the
+  call to the translator and the shielded number-with-unit tokens), `mtext_format.py`, `overflow.py`
+  and `dwg.py` (ODA conversion). `dxf_translator.py` keeps the engine itself: 286 lines. No
+  behaviour change: the 95 labels of the corpus manifests are identical.
 - A broken domain pack (missing file, invalid JSON, wrong shape, bad regular expression) stops the CLI with one
   ERROR line and keeps the web app from starting, naming the path and the cause; it used to become an empty
   pack silently. The engine no longer falls back to an empty pack either: `translate_document` loads the pack
