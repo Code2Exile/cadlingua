@@ -1,11 +1,13 @@
 """CADlingua open-source backend — FastAPI app.
 
-A tool you run yourself: one trusted local user, no login, no accounts. Request-id middleware, JSON
-logging, asyncio.Lock + run_in_threadpool, chunked-streamed upload with early 413, consistent error
-shape. The engine is per-call and stateless via engine_iface.
+A tool you run yourself: one trusted local user, no login, no accounts. Request-id middleware (with a
+well-formed id check), JSON logging, security headers (CSP, HSTS, nosniff) on every response, a refusal of
+write requests from another origin or host, content check of the upload (DXF magic bytes) before anything
+is allocated, an asyncio.Lock + run_in_threadpool around the engine, a consistent error shape. The engine is
+per-call and stateless via engine_iface.
 
-Deferred to the hardening phase: magic-bytes, CSP/HSTS,
-request-id sanitize, real request timeout. See docs/ROADMAP.md.
+The upload size limit (413) is checked while the body is read: an oversize file is received first. There is
+no request timeout yet; see docs/ROADMAP.md.
 """
 from __future__ import annotations
 
@@ -54,7 +56,7 @@ class JsonFormatter(logging.Formatter):
         }
         for k in ("request_id", "route", "status_code", "duration_ms",
                   "translated_count", "skipped_count", "failed_count",
-                  "upload_filename", "tier"):
+                  "upload_filename"):
             v = getattr(record, k, None)
             if v is not None:
                 payload[k] = v
@@ -273,7 +275,7 @@ async def translate(
 
     max_bytes = settings.max_upload_mb * 1024 * 1024
     # content (magic-bytes) check BEFORE allocating a tempdir / touching
-    # the engine — junk .dxf is a free-tier CPU/DeepL abuse vector.
+    # the engine — a junk .dxf would make the engine and DeepL work for nothing.
     head = await file.read(1024 * 1024)
     if not security.sniff_dxf(head):
         raise HTTPException(415, "Not a valid DXF file.")

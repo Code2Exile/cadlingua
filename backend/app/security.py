@@ -1,7 +1,7 @@
 """Content/security helpers.
 
 magic-bytes: validate the uploaded file IS a DXF before the engine touches it
-(extension alone is a trivial CPU/DeepL-abuse vector on the free tier).
+(extension alone is a trivial way to make the engine and DeepL work on junk).
 """
 from __future__ import annotations
 
