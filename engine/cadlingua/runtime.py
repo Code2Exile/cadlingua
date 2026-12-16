@@ -307,4 +307,12 @@ def translate_file(input_path: str | Path, output_path: str | Path, config: dict
     if error is not None:
         summary["error"] = error
         summary["rejected_output"] = (manifest or {}).get("rejected_output")
+    elif result and Path(result) != Path(output_path):
+        # A .dwg was asked for and the converter could not write it back: the translation exists,
+        # as DXF, under another name. Name the file that is really there and do not call it ok.
+        summary["ok"] = False
+        summary["output"] = str(result)
+        summary["error"] = (f"The translated drawing could not be converted back to DWG, so "
+                            f"{Path(output_path).name} was not written. The translation was saved "
+                            f"as DXF: {result}")
     return summary

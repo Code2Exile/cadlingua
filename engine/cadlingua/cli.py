@@ -82,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         # A post-translation check failed: nothing was written under the requested name.
         print(f"ERROR: {summary['error']} See {summary.get('manifest')}", file=sys.stderr)
         return EXIT_REJECTED
+    if not summary["ok"] and summary.get("error"):
+        print(f"ERROR: {summary['error']}", file=sys.stderr)
     return 0 if summary["ok"] else 1
 
 
