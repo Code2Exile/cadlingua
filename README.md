@@ -58,6 +58,37 @@ The CLI prints a JSON summary on stdout (logs go to stderr): translated, skipped
 plus the gaps `proxy_entity_count`, `anonymous_block_text_count` and `gdt_lossy_count`, so you
 can pipe it to `jq`. A DWG input skips the gap counters.
 
+## DWG files
+
+The web app takes DXF only. The command line also takes **DWG**, by converting it to DXF, translating
+it and converting the result back, with the **ODA File Converter**. You install it yourself:
+
+1. Download it from the official page, <https://www.opendesign.com/guestfiles/oda_file_converter>
+   (Windows x64, Linux deb, rpm or AppImage, macOS).
+2. Mind its licence, quoted from <https://www.opendesign.com/node/3218>: "If you are not an ODA
+   member, you can use them for non-commercial applications only." CADlingua does not include or
+   redistribute the converter; whether your use is allowed is yours to check.
+3. Run the CLI on the DWG:
+
+```bash
+cd engine
+DEEPL_API_KEY=your-key python -m cadlingua.cli ../drawing.dwg --target DE -o drawing_DE.dwg
+```
+
+CADlingua looks for the converter in this order: the `CADLINGUA_ODA_PATH` variable (the executable
+or its folder), an `ODAFileConverter` folder next to the program, the usual install folders
+(`C:\Program Files\ODA\ODAFileConverter*`, the newest version wins; `/Applications` on macOS;
+`/usr/bin` and `/opt` on Linux) and your `PATH`. For an AppImage, set `CADLINGUA_ODA_PATH` to the file.
+
+What CADlingua runs, for reference (the ODA page does not publish the command line, so this is not
+official): `ODAFileConverter <input folder> <output folder> ACAD2018 DXF 0 1`, then the same with
+`DWG` as the output type. The result is written as ACAD2018. The summary of a DWG run has no gap
+counters (`proxy_entity_count` and the others), because the scan reads DXF.
+
+**Not tried with the real converter:** the round trip is tested with a stand-in script that has the
+same command line, not with the ODA File Converter itself. Open the translated DWG in your CAD tool
+and review it before use.
+
 Docker and server deployment: [DEPLOY.md](DEPLOY.md). All settings: [.env.example](.env.example).
 
 ## What you get
@@ -115,7 +146,7 @@ ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --targe
 
 ## Limits worth knowing
 
-- **DXF only** in the web app; the CLI opens DWG only if the ODA File Converter is installed locally (its own license applies).
+- **DXF only** in the web app; the CLI opens DWG only if you install the ODA File Converter yourself (see [DWG files](#dwg-files); non-commercial use unless you are an ODA member).
 - Text inside anonymous `*U` blocks is translated. Text in AutoCAD tables (`*T`) and in dimension blocks (`*D`) is **counted, not translated**: those blocks are only a drawing cache that AutoCAD rebuilds from the table cells and the dimension text, which the library cannot edit reliably. The report shows how many labels this leaves.
 - Behind a proxy or antivirus that re-signs HTTPS, point `REQUESTS_CA_BUNDLE` (or `SSL_CERT_FILE`) to your CA bundle; CADlingua passes it to the DeepL client.
 - A machine translation of a drawing is an aid, not a replacement: a qualified engineer should review it before manufacturing.
@@ -124,7 +155,7 @@ ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --targe
 ## Tests
 
 ```bash
-python run_tests.py      # 23 offline test files, no key and no network needed
+python run_tests.py      # 24 offline test files, no key and no network needed
 ```
 
 ## Project layout

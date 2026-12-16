@@ -23,7 +23,7 @@ decision fail loudly (`NotImplementedError` or HTTP 501) instead of faking a res
 
 ## Known limitations
 
-- **DXF only** in the web API. The CLI can open DWG only if the ODA File Converter is installed locally (its own license applies).
+- **DXF only** in the web API. The CLI opens DWG only through the ODA File Converter, which the user installs (not included or redistributed; non-commercial use unless you are an ODA member). The DWG round trip is tested with a stand-in script, not with the real converter.
 - **Text in AutoCAD tables (`*T` blocks) and dimension blocks (`*D`)** is detected and counted, not translated: the block is a render cache that AutoCAD rebuilds from the ACAD_TABLE cells and the DIMENSION text override, and ezdxf cannot edit table cells reliably. Text in anonymous `*U` blocks is translated; if a `*U` block is the evaluated state of a dynamic block, AutoCAD may rebuild it from the dynamic definition and bring the original text back (not tested without AutoCAD). Next step if wanted: edit the raw ACAD_TABLE cell tags and verify the result in AutoCAD.
 - **Stacked tolerances and fractions in MTEXT** (`\SH7^h6;`) are flattened to plain text (`H7/h6`) before translation and the stack is not rebuilt (`engine/cadlingua/engines/dxf_translator.py`, marked "lossy by design"). They are counted as `gdt_lossy_count` so you can check them by hand.
 - Quota and account data live in SQLite (in memory by default, a file with `DATABASE_URL=sqlite:///path/cadlingua.db`). Postgres is **not implemented** yet; `backend/migrations/0001_init.postgres.sql` is the target schema for a hosted deployment.

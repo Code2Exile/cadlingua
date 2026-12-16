@@ -20,15 +20,22 @@ All notable changes to this project are documented here. The format follows
   runtime log no longer fails the test suite.
 
 ### Changed
+- DWG input: CADlingua finds the ODA File Converter you installed through `CADLINGUA_ODA_PATH`, the
+  versioned install folders (`ODA/ODAFileConverter*`, newest wins) and `PATH`; it no longer looks
+  inside the program bundle (the licence does not allow redistributing it). Its messages are in
+  English and go to the log (stderr), so stdout stays plain JSON for a `.dwg` run. A missing
+  converter gives one ERROR line with the download page. README gets a "DWG files" section with the
+  licence quoted; the round trip is tested with a stand-in script only.
 - Text inside anonymous `*U` blocks is now translated (a block shared by several inserts once), and
   `anonymous_block_text_count` counts only what is left: AutoCAD tables (`*T`) and dimension blocks
   (`*D`), which are a render cache that AutoCAD rebuilds from the table cells and the dimension text.
 
 ### Added
+- `engine/tests/test_oda_discovery.py` (24 offline test files in total): discovery by variable, install folder and PATH; `.dwg` round trip through the CLI with a stand-in converter.
 - `engine/tests/test_anon_blocks.py`: `*U` translated once, geometry and entity counts intact, `*T`/`*D` still counted.
 - The CLI summary now reports the same gaps as the web app (`proxy_entity_count`,
   `anonymous_block_text_count`, `gdt_lossy_count`), and the logs go to stderr so stdout is plain JSON.
-- `backend/tests/test_key_errors.py` (23 offline test files in total).
+- `backend/tests/test_key_errors.py`: the CLI without a key, with `ENGINE_DEMO=1` and its gap counters.
 
 ## [0.1.0] - 2026-12-16
 

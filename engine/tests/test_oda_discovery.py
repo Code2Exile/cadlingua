@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""ODA File Converter: how it is found, and that a .dwg run keeps stdout clean.
+
+No real ODA here (it is not installed and cannot be redistributed). A fake converter, a small
+script with ODA's argument shape (in_dir out_dir version type recurse audit), copies the file and
+changes its extension, which is enough to check discovery by environment variable, by install
+folder (newest version wins) and by PATH, and that the whole .dwg -> .dxf -> translate -> .dwg
+round trip through the CLI leaves stdout as plain JSON.
+
+Run:  python engine/tests/test_oda_discovery.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+sys.path.insert(0, str(ROOT))
+
+from cadlingua import oda  # noqa: E402
+
+FAKE_PY = '''import shutil, sys
+from pathlib import Path
+src, dst, _version, kind = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+for f in src.iterdir():
+    shutil.copy2(f, dst / (f.stem + "." + kind.lower()))
+'''
+
+
+def _make_fake_oda(folder: Path) -> Path:
+    """A launcher with ODA's command line; returns the executable path."""
+    folder.mkdir(parents=True, exist_ok=True)
+    script = folder / "fake_oda.py"
+    script.write_text(FAKE_PY, encoding="utf-8")
+    if os.name == "nt":
+        exe = folder / "ODAFileConverter.cmd"
+        exe.write_text(f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
+    else:
+        exe = folder / "ODAFileConverter"
+        exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n', encoding="utf-8")
+        exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    return exe
+
+
+def _clean_env(**extra):
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("DEEPL_API_KEY", "ENGINE_MOCK", "ENGINE_DEMO", "AUTH_DEV", oda.ENV_VAR)}
+    env.update(PYTHONIOENCODING="utf-8", **extra)
+    return env
+
+
+def test_env_var_file_and_folder():
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / "ODAFileConverter.exe"
+        exe.write_bytes(b"")
+        for value in (str(exe), tmp):
+            os.environ[oda.ENV_VAR] = value
+            try:
+                assert oda.find_oda_converter() == exe, value
+            finally:
+                os.environ.pop(oda.ENV_VAR, None)
+        os.environ[oda.ENV_VAR] = str(Path(tmp) / "nope")
+        try:
+            assert oda.find_oda_converter() != Path(tmp) / "nope"   # bad value: falls through, no crash
+        finally:
+            os.environ.pop(oda.ENV_VAR, None)
+    print("  [PASS] CADLINGUA_ODA_PATH accepts the executable or its folder; a bad value does not crash")
+
+
+def test_install_folders_newest_version_wins():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "ODA"
+        for name in ("ODAFileConverter 25.12.0", "ODAFileConverter 26.4.0", "ODAFileConverter 26.10.0"):
+            (root / name).mkdir(parents=True)
+            (root / name / "ODAFileConverter.exe").write_bytes(b"")
+        saved = oda._install_roots
+        oda._install_roots = lambda: [root]
+        try:
+            found = oda._from_install_folders()
+        finally:
+            oda._install_roots = saved
+    assert found is not None and found.parent.name == "ODAFileConverter 26.10.0", found
+    print("  [PASS] install folders with a version in the name: 26.10.0 beats 26.4.0 and 25.12.0")
+
+
+def test_path_lookup():
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = _make_fake_oda(Path(tmp))
+        saved_roots, saved_path = oda._install_roots, os.environ.get("PATH", "")
+        oda._install_roots = lambda: []
+        os.environ["PATH"] = tmp + os.pathsep + saved_path
+        os.environ.pop(oda.ENV_VAR, None)
+        try:
+            found = oda.find_oda_converter()
+        finally:
+            oda._install_roots = saved_roots
+            os.environ["PATH"] = saved_path
+    assert found is not None and found.stem.lower() == "odafileconverter", found
+    print("  [PASS] found through PATH")
+
+
+def test_dwg_round_trip_keeps_stdout_json():
+    """The fake 'DWG' is DXF text with a .dwg name: enough to follow the whole round trip."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        exe = _make_fake_oda(tmp / "oda with space")
+        dwg = tmp / "piece.dwg"
+        dwg.write_bytes((REPO / "public_corpus" / "demo_piece_es.dxf").read_bytes())
+        out = tmp / "piece_DE.dwg"
+        r = subprocess.run([sys.executable, "-m", "cadlingua.cli", str(dwg), "--target", "DE", "-o", str(out)],
+                           cwd=ROOT, env=_clean_env(ENGINE_DEMO="1", **{oda.ENV_VAR: str(exe)}),
+                           capture_output=True, text=True, timeout=180)
+        assert r.returncode == 0, (r.returncode, r.stderr[-500:])
+        summary = json.loads(r.stdout)            # stdout must be JSON and nothing else
+        assert summary["ok"] is True and summary["demo"] is True, summary
+        assert "=== " not in r.stdout and "EJECUTANDO" not in r.stdout
+        assert out.exists(), "the fake converter should have written the .dwg back"
+        assert "[DE] CHAPA DE ACERO" in out.read_text(encoding="utf-8", errors="ignore")
+    print("  [PASS] .dwg -> .dxf -> translate -> .dwg through the CLI: stdout is plain JSON, output written")
+
+
+def test_missing_oda_gives_one_actionable_line():
+    with tempfile.TemporaryDirectory() as tmp:
+        dwg = Path(tmp) / "x.dwg"
+        dwg.write_bytes(b"AC1027")
+        env = _clean_env(ENGINE_DEMO="1", PATH=str(Path(sys.executable).parent))
+        code = ("import sys; sys.path.insert(0, '.'); from cadlingua import oda; "
+                "oda._install_roots = lambda: []; from cadlingua import cli; "
+                f"sys.exit(cli.main([r'{dwg}', '-o', r'{Path(tmp) / 'o.dwg'}']))")
+        r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 1, r.returncode
+    err = [l for l in r.stderr.splitlines() if l.startswith("ERROR")]
+    assert len(err) == 1 and "oda_file_converter" in err[0] and "CADLINGUA_ODA_PATH" in err[0], r.stderr[-400:]
+    print("  [PASS] no ODA: one ERROR line with the download page and CADLINGUA_ODA_PATH")
+
+
+if __name__ == "__main__":
+    import traceback
+    tests = [test_env_var_file_and_folder, test_install_folders_newest_version_wins, test_path_lookup,
+             test_dwg_round_trip_keeps_stdout_json, test_missing_oda_gives_one_actionable_line]
+    failed = 0
+    for fn in tests:
+        try:
+            fn()
+        except Exception as e:
+            failed += 1
+            print(f"  [FAIL] {fn.__name__}: {e}")
+            traceback.print_exc(limit=3)
+    print(f"\noda-discovery: {len(tests) - failed}/{len(tests)} passed.")
+    sys.exit(1 if failed else 0)

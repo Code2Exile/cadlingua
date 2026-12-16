@@ -12,6 +12,7 @@ import ezdxf
 import deepl
 
 from ..deepl_client import make_client  # honours REQUESTS_CA_BUNDLE / SSL_CERT_FILE
+from ..oda import find_oda_converter
 from ..telemetry import is_translated_anonymous_block
 import logging
 import subprocess
@@ -222,58 +223,8 @@ class DWGDXFTranslator:
             logger.debug("ODA File Converter not found - DXF only")
 
     def _find_oda_converter(self):
-        """Find ODAFileConverter executable"""
-        import sys
-        import os
-
-        # Check if running from compiled executable
-        if getattr(sys, 'frozen', False):
-            # Running from compiled executable
-            # First try to find ODA in the same folder as the exe
-            exe_dir = Path(sys.executable).parent
-            logger.info(f"Running from exe at: {exe_dir}")
-
-            # Priority: external ODA in same folder as exe
-            external_oda = exe_dir / "ODAFileConverter" / "ODAFileConverter.exe"
-            if external_oda.exists():
-                logger.info(f"Using external ODA at: {external_oda}")
-                print(f"Using external ODA converter: {external_oda}")
-                return external_oda
-
-            # Fallback to internal
-            base_path = Path(sys._MEIPASS)
-            logger.info(f"Checking internal path: {base_path}")
-        else:
-            # Running from Python script
-            base_path = Path(__file__).parent.parent
-            logger.info(f"Running from Python script, base path: {base_path}")
-
-        possible_paths = [
-            base_path / "ODAFileConverter" / "ODAFileConverter.exe",
-            Path(__file__).parent.parent / "ODAFileConverter" / "ODAFileConverter.exe",
-            Path("C:/Program Files/ODA/ODAFileConverter.exe"),
-            Path("C:/Program Files (x86)/ODA/ODAFileConverter.exe"),
-        ]
-
-        logger.info("Searching for ODA Converter in:")
-        for path in possible_paths:
-            logger.info(f"  Checking: {path}")
-            if path.exists():
-                logger.info(f"  FOUND ODA Converter at: {path}")
-                print(f"ODA converter found at: {path}")
-                return path
-            else:
-                logger.debug(f"  Not found at: {path}")
-
-        # Try to find in PATH
-        import shutil as shutil_which
-        oda_in_path = shutil_which.which("ODAFileConverter")
-        if oda_in_path:
-            logger.info(f"Found ODA in PATH: {oda_in_path}")
-            return Path(oda_in_path)
-
-        logger.debug("ODA File Converter not found (only needed for .dwg input)")
-        return None
+        """Find the ODA File Converter the user installed (see cadlingua/oda.py)."""
+        return find_oda_converter(Path(__file__).parent.parent)
 
     def _get_subprocess_args(self):
         """Get appropriate subprocess arguments based on environment"""
@@ -316,7 +267,12 @@ class DWGDXFTranslator:
         # Check if it's a DWG file
         if input_file.suffix.lower() == '.dwg':
             if not self.oda_path:
-                raise Exception("Cannot process DWG files - ODA Converter not found")
+                raise Exception(
+                    "Cannot process a .dwg: the ODA File Converter is not installed. Install it from "
+                    "https://www.opendesign.com/guestfiles/oda_file_converter (its licence is "
+                    "non-commercial unless you are an ODA member), set CADLINGUA_ODA_PATH if it is "
+                    "in an unusual place, or export the drawing to DXF first."
+                )
             return self._translate_dwg(input_file, output_file)
         else:
             # Process as DXF
@@ -436,11 +392,7 @@ class DWGDXFTranslator:
                     "1"                      # Audit files
                 ]
 
-                print(f"\n=== EJECUTANDO ODA CONVERTER ===")
-                print(f"File: {dwg_file.name}")
-                print(f"Entrada: {temp_input}")
-                print(f"Salida: {temp_output}")
-                print(f"===============================\n")
+                logger.info("Running ODA File Converter: %s -> DXF (input %s, output %s)", dwg_file.name, temp_input, temp_output)
 
                 # Run the converter with robust method
                 success = self._run_oda_converter(cmd, f"DWG to DXF conversion of {dwg_file.name}")
@@ -457,11 +409,9 @@ class DWGDXFTranslator:
                         dxf_file.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy2(expected_dxf, dxf_file)
                         logger.info(f"Successfully converted to DXF: {dxf_file}")
-                        print(f"OK - Conversion exitosa: {dxf_file.name}")
                         return True
 
                 logger.error(f"DXF file not created")
-                print("ERROR - DXF file was not created")
                 return False
 
             finally:
@@ -471,7 +421,6 @@ class DWGDXFTranslator:
 
         except Exception as e:
             logger.error(f"Error converting DWG to DXF: {e}")
-            print(f"ERROR - Error en conversion: {e}")
             return False
 
     def _convert_dxf_to_dwg(self, dxf_file, dwg_file):
@@ -496,9 +445,7 @@ class DWGDXFTranslator:
                     "1"                      # Audit files
                 ]
 
-                print(f"\n=== CONVIRTIENDO DXF A DWG ===")
-                print(f"File: {dxf_file.name} -> {dwg_file.name}")
-                print(f"==============================\n")
+                logger.info("Running ODA File Converter: %s -> %s", dxf_file.name, dwg_file.name)
 
                 # Run the converter with robust method
                 success = self._run_oda_converter(cmd, f"DXF to DWG conversion of {dxf_file.name}")
@@ -515,11 +462,9 @@ class DWGDXFTranslator:
                         dwg_file.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy2(expected_dwg, dwg_file)
                         logger.info(f"Successfully converted to DWG: {dwg_file}")
-                        print(f"OK - Conversion a DWG exitosa: {dwg_file.name}")
                         return True
 
                 logger.error(f"DWG file not created")
-                print("ERROR - DWG file was not created")
                 return False
 
             finally:
@@ -529,7 +474,6 @@ class DWGDXFTranslator:
 
         except Exception as e:
             logger.error(f"Error converting DXF to DWG: {e}")
-            print(f"ERROR - Error en conversion a DWG: {e}")
             return False
 
     def _translate_dxf(self, input_file, output_file):
