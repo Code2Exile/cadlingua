@@ -99,9 +99,34 @@ def save_json(path: Path, data: Any) -> None:
     tmp_path.replace(path)
 
 
+class ConfigError(RuntimeError):
+    """A config file that was asked for (`--config` or CADLINGUA_CONFIG) and cannot be used."""
+
+
+def _read_asked_config(path: Path, source: str) -> dict[str, Any]:
+    """Read a config the user pointed at. Missing, unreadable or not-JSON stops the run naming the path:
+    ignoring it would run with the built-in defaults, as if the settings had been applied."""
+    if not path.is_file():
+        raise ConfigError(f"Config file not found: {path} (from {source})")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ConfigError(f"Config file {path} (from {source}) cannot be read: {exc.strerror or exc}") from None
+    except ValueError as exc:
+        raise ConfigError(f"Config file {path} (from {source}) is not valid JSON: {exc}") from None
+    if not isinstance(data, dict):
+        raise ConfigError(f"Config file {path} (from {source}) must be a JSON object, not {type(data).__name__}")
+    return data
+
+
 def load_config(config_path: str | Path | None = None) -> dict[str, Any]:
     path = config_file(config_path)
-    config = load_json(path, {}) if path else {}
+    if path and config_path:
+        config = _read_asked_config(path, "--config")
+    elif path and os.environ.get(CONFIG_ENV, "").strip():
+        config = _read_asked_config(path, CONFIG_ENV)
+    else:       # the default file of the repository is optional
+        config = load_json(path, {}) if path else {}
     config.setdefault("target_lang", "DE")
     config.setdefault("source_lang", "auto")
     config.setdefault("use_glossaries", True)

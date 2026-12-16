@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- A config file you point at with `--config` or `CADLINGUA_CONFIG` that does not exist (or is not valid JSON, or not a
+  JSON object) now stops the run with one `ERROR` line naming the path and where it came from, exit code 1, no
+  output file. Before, it was ignored in silence and the built-in defaults applied as if your settings had been read.
+  The optional default `engine/config/default_config.json` of a checkout stays optional.
 - A `.dwg` run now reports the gap counters of the DXF the converter made, so an AutoCAD table inside
   a DWG is counted instead of passing in silence.
 - The CLI now honours `ENGINE_DEMO=1`, as the missing-key message promises: no key needed, labels
