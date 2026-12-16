@@ -25,11 +25,18 @@ sys.path.insert(0, str(ROOT))
 
 from cadlingua import oda  # noqa: E402
 
-FAKE_PY = '''import shutil, sys
+FAKE_PY = r'''import sys
 from pathlib import Path
-src, dst, _version, kind = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+# A fake "DWG" is DXF text behind a one-line header, so ezdxf cannot read it as DXF (like a real DWG).
+HEADER = b"FAKEDWG\n"
+src, dst, _version, kind = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4].upper()
 for f in src.iterdir():
-    shutil.copy2(f, dst / (f.stem + "." + kind.lower()))
+    data = f.read_bytes()
+    if kind == "DXF":      # DWG -> DXF
+        data = data[len(HEADER):] if data.startswith(HEADER) else data
+    else:                  # DXF -> DWG
+        data = HEADER + data
+    (dst / (f.stem + "." + kind.lower())).write_bytes(data)
 '''
 
 
@@ -112,7 +119,7 @@ def test_dwg_round_trip_keeps_stdout_json():
         tmp = Path(tmp)
         exe = _make_fake_oda(tmp / "oda with space")
         dwg = tmp / "piece.dwg"
-        dwg.write_bytes((REPO / "public_corpus" / "demo_piece_es.dxf").read_bytes())
+        dwg.write_bytes(b"FAKEDWG\n" + (REPO / "public_corpus" / "demo_piece_es.dxf").read_bytes())
         out = tmp / "piece_DE.dwg"
         r = subprocess.run([sys.executable, "-m", "cadlingua.cli", str(dwg), "--target", "DE", "-o", str(out)],
                            cwd=ROOT, env=_clean_env(ENGINE_DEMO="1", **{oda.ENV_VAR: str(exe)}),
@@ -124,6 +131,32 @@ def test_dwg_round_trip_keeps_stdout_json():
         assert out.exists(), "the fake converter should have written the .dwg back"
         assert "[DE] CHAPA DE ACERO" in out.read_text(encoding="utf-8", errors="ignore")
     print("  [PASS] .dwg -> .dxf -> translate -> .dwg through the CLI: stdout is plain JSON, output written")
+
+
+def test_dwg_summary_counts_gaps_of_the_converted_dxf():
+    """A table inside a DWG must not pass in silence: the summary scans the DXF the converter made."""
+    import ezdxf
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        exe = _make_fake_oda(tmp / "oda")
+        doc = ezdxf.new("R2010")
+        doc.modelspace().add_text("PLANO GENERAL").set_placement((0, 0))
+        table = doc.blocks.new("*T1")                      # an AutoCAD table keeps its text here
+        for word in ("Titulo", "Cantidad"):
+            table.add_text(word)
+        dwg = tmp / "table.dwg"
+        dxf = tmp / "table.dxf"
+        doc.saveas(str(dxf))
+        dwg.write_bytes(b"FAKEDWG\n" + dxf.read_bytes())  # fake "DWG": not readable as DXF
+        r = subprocess.run([sys.executable, "-m", "cadlingua.cli", str(dwg), "--target", "DE",
+                            "-o", str(tmp / "table_DE.dwg")],
+                           cwd=ROOT, env=_clean_env(ENGINE_DEMO="1", **{oda.ENV_VAR: str(exe)}),
+                           capture_output=True, text=True, timeout=180)
+        assert r.returncode == 0, (r.returncode, r.stderr[-500:])
+        summary = json.loads(r.stdout)
+    assert summary.get("anonymous_block_text_count", 0) >= 2, summary
+    assert "gdt_lossy_count" in summary and "proxy_entity_count" in summary, summary
+    print(f"  [PASS] .dwg summary carries the gap counters (anonymous_block_text_count={summary['anonymous_block_text_count']})")
 
 
 def test_missing_oda_gives_one_actionable_line():
@@ -144,7 +177,8 @@ def test_missing_oda_gives_one_actionable_line():
 if __name__ == "__main__":
     import traceback
     tests = [test_env_var_file_and_folder, test_install_folders_newest_version_wins, test_path_lookup,
-             test_dwg_round_trip_keeps_stdout_json, test_missing_oda_gives_one_actionable_line]
+             test_dwg_round_trip_keeps_stdout_json, test_dwg_summary_counts_gaps_of_the_converted_dxf,
+             test_missing_oda_gives_one_actionable_line]
     failed = 0
     for fn in tests:
         try:

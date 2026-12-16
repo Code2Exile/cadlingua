@@ -13,7 +13,7 @@ import deepl
 
 from ..deepl_client import make_client  # honours REQUESTS_CA_BUNDLE / SSL_CERT_FILE
 from ..oda import find_oda_converter
-from ..telemetry import is_translated_anonymous_block
+from ..telemetry import is_translated_anonymous_block, scan_doc
 import logging
 import subprocess
 import tempfile
@@ -216,6 +216,8 @@ class DWGDXFTranslator:
         # Per-entity catch-and-log still happens (drawing-resilience), but the count is
         # surfaced in _translate_dxf and an outage (failed>0 and translated==0) raises.
         self.failed_count = 0
+        # Gap scan of the input, kept for a .dwg run (the DXF made by the ODA converter is scanned).
+        self.input_scan = None
 
         # Find ODA converter
         self.oda_path = self._find_oda_converter()
@@ -292,6 +294,13 @@ class DWGDXFTranslator:
 
             if not self._convert_dwg_to_dxf(input_file, temp_dxf):
                 raise Exception("Failed to convert DWG to DXF")
+
+            # The converted DXF is what the engine reads, so it is what the gap scan must read.
+            try:
+                self.input_scan = scan_doc(temp_dxf)
+            except Exception as exc:
+                self.input_scan = None
+                logger.warning("gap scan of the converted DXF skipped: %s", exc)
 
             # Step 2: Translate DXF
             logger.info("Translating DXF...")

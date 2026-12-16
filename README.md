@@ -56,7 +56,7 @@ DEEPL_API_KEY=your-key python -m cadlingua.cli ../public_corpus/demo_piece_es.dx
 
 The CLI prints a JSON summary on stdout (logs go to stderr): translated, skipped and failed labels,
 plus the gaps `proxy_entity_count`, `anonymous_block_text_count` and `gdt_lossy_count`, so you
-can pipe it to `jq`. A DWG input skips the gap counters.
+can pipe it to `jq`.
 
 ## DWG files
 
@@ -83,12 +83,15 @@ and similar names; the newest version wins; `/Applications` on macOS;
 
 What CADlingua runs, for reference (the ODA page does not publish the command line, so this is not
 official): `ODAFileConverter <input folder> <output folder> ACAD2018 DXF 0 1`, then the same with
-`DWG` as the output type. The result is written as ACAD2018. The summary of a DWG run has no gap
-counters (`proxy_entity_count` and the others), because the scan reads DXF.
+`DWG` as the output type. The result is written as ACAD2018. The summary carries the gap counters
+of the converted DXF, so a table inside a DWG is counted and not passed over in silence.
 
-**Not tried with the real converter:** the round trip is tested with a stand-in script that has the
-same command line, not with the ODA File Converter itself. Open the translated DWG in your CAD tool
-and review it before use.
+**What was tried:** on 16 December 2026, the round trip ran with the ODA File Converter 27.11 (Windows
+x64) in demo mode, without a DeepL key, on `attrib-2018.dwg`, `table-2018.dwg` and `omd-plan-2018.dwg`
+from [omd-test-drawings](https://github.com/005SNN/omd-test-drawings): each gave a DWG back, and the
+attribute `HOUSE` came back as `[DE] HOUSE`. Not tried: other converter versions or systems, and a real
+DeepL translation of a DWG. The automated tests use a stand-in script with the same command line.
+Open the translated DWG in your CAD tool and review it before use.
 
 Docker and server deployment: [DEPLOY.md](DEPLOY.md). All settings: [.env.example](.env.example).
 

@@ -192,15 +192,19 @@ def output_path_for(input_path: str | Path, output_dir: str | Path | None, targe
 def _scan_gaps(input_path: str | Path) -> dict[str, int]:
     """What the engine cannot translate in the INPUT: the per-file gaps the web app reports.
 
-    Returns {} when the input cannot be scanned as DXF (for example a DWG), so a missing
-    scan is never reported as zero gaps.
+    Returns {} when the input cannot be scanned as DXF, so a missing scan is never reported as
+    zero gaps. A .dwg is scanned by the engine on the DXF the ODA converter made (see
+    translate_file); without that converted DXF there is no scan.
     """
     from .telemetry import scan_doc
     try:
-        scan = scan_doc(input_path)
+        return _gap_counts(scan_doc(input_path))
     except Exception as exc:
         logging.getLogger(__name__).warning("gap scan skipped for %s: %s", input_path, exc)
         return {}
+
+
+def _gap_counts(scan: dict[str, Any]) -> dict[str, int]:
     return {key: int(scan.get(key, 0)) for key in
             ("proxy_entity_count", "anonymous_block_text_count", "gdt_lossy_count")}
 
@@ -211,7 +215,8 @@ def translate_file(input_path: str | Path, output_path: str | Path, config: dict
         from .demo import DemoTranslator
         translator.translator = DemoTranslator()
     result = translator.translate_document(input_path, output_path)
-    gaps = _scan_gaps(input_path)
+    input_scan = getattr(translator, "input_scan", None)
+    gaps = _gap_counts(input_scan) if input_scan else _scan_gaps(input_path)
     return {
         "ok": bool(result),
         "input": str(input_path),

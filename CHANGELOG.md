@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- A `.dwg` run now reports the gap counters of the DXF the converter made, so an AutoCAD table inside
+  a DWG is counted instead of passing in silence.
 - The CLI now honours `ENGINE_DEMO=1`, as the missing-key message promises: no key needed, labels
   are marked `[DE] …` (nothing is translated), a stderr note says so and the summary has
   `"demo": true`. The stand-in translator moved to `engine/cadlingua/demo.py`, shared with the web app.
