@@ -77,7 +77,8 @@ DEEPL_API_KEY=your-key python -m cadlingua.cli ../drawing.dwg --target DE -o dra
 
 CADlingua looks for the converter in this order: the `CADLINGUA_ODA_PATH` variable (the executable
 or its folder), an `ODAFileConverter` folder next to the program, the usual install folders
-(`C:\Program Files\ODA\ODAFileConverter*`, the newest version wins; `/Applications` on macOS;
+(`C:\Program Files\ODA\ODA File Converter 27.11.0`, which is where the official installer puts it,
+and similar names; the newest version wins; `/Applications` on macOS;
 `/usr/bin` and `/opt` on Linux) and your `PATH`. For an AppImage, set `CADLINGUA_ODA_PATH` to the file.
 
 What CADlingua runs, for reference (the ODA page does not publish the command line, so this is not

@@ -76,7 +76,8 @@ def test_env_var_file_and_folder():
 def test_install_folders_newest_version_wins():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "ODA"
-        for name in ("ODAFileConverter 25.12.0", "ODAFileConverter 26.4.0", "ODAFileConverter 26.10.0"):
+        for name in ("ODAFileConverter 25.12.0", "ODAFileConverter 26.4.0", "ODA File Converter 9.9.0",
+                     "ODA File Converter 27.11.0", "ODAFileConverter 27.9.0", "Other Tool 99.0"):
             (root / name).mkdir(parents=True)
             (root / name / "ODAFileConverter.exe").write_bytes(b"")
         saved = oda._install_roots
@@ -85,8 +86,8 @@ def test_install_folders_newest_version_wins():
             found = oda._from_install_folders()
         finally:
             oda._install_roots = saved
-    assert found is not None and found.parent.name == "ODAFileConverter 26.10.0", found
-    print("  [PASS] install folders with a version in the name: 26.10.0 beats 26.4.0 and 25.12.0")
+    assert found is not None and found.parent.name == "ODA File Converter 27.11.0", found
+    print("  [PASS] install folders, with or without spaces (the official MSI uses spaces): 27.11 beats 27.9, numeric order")
 
 
 def test_path_lookup():

@@ -7,8 +7,8 @@ page. This module only looks for an installed copy; order of the search:
 1. ``CADLINGUA_ODA_PATH``: the executable, or the folder that holds it.
 2. Next to a frozen CADlingua executable, or in ``engine/cadlingua/ODAFileConverter/`` (the
    user's own copy; git-ignored).
-3. The usual install folders: ``C:/Program Files/ODA/ODAFileConverter*/`` (the newest version
-   wins), ``C:/Program Files (x86)/ODA/...``, ``/Applications`` on macOS, ``/usr/bin`` and
+3. The usual install folders: ``C:/Program Files/ODA/ODA File Converter 27.11.0/`` or ``ODAFileConverter*/`` (the newest
+   version wins), ``C:/Program Files (x86)/ODA/...``, ``/Applications`` on macOS, ``/usr/bin`` and
    ``/opt/ODAFileConverter*`` on Linux.
 4. ``PATH``.
 """
@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 
 ENV_VAR = "CADLINGUA_ODA_PATH"
 _NAMES = ("ODAFileConverter.exe", "ODAFileConverter")
+# Install folders seen in the wild: "ODAFileConverter", "ODAFileConverter 26.4.0", and the official
+# MSI's "ODA File Converter 27.11.0" (spaces), also "ODAFileConverter_QT6_..." on Linux.
+_FOLDER_RX = re.compile(r"^oda[ _]?file[ _]?converter", re.IGNORECASE)
 
 
 def _version_key(path: Path) -> tuple[int, ...]:
@@ -75,8 +78,8 @@ def _from_install_folders() -> Path | None:
         direct = _executable_in(root)
         if direct:
             candidates.append(direct)
-        for folder in root.glob("ODAFileConverter*"):
-            if folder.is_dir():
+        for folder in sorted(root.iterdir()):
+            if folder.is_dir() and _FOLDER_RX.match(folder.name):
                 found = _executable_in(folder)
                 if found is None and folder.suffix == ".app":
                     found = _executable_in(folder / "Contents" / "MacOS")

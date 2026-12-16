@@ -21,7 +21,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 - DWG input: CADlingua finds the ODA File Converter you installed through `CADLINGUA_ODA_PATH`, the
-  versioned install folders (`ODA/ODAFileConverter*`, newest wins) and `PATH`; it no longer looks
+  versioned install folders (`ODA/ODA File Converter 27.11.0`, `ODA/ODAFileConverter*`; the newest wins) and `PATH`; it no longer looks
   inside the program bundle (the licence does not allow redistributing it). Its messages are in
   English and go to the log (stderr), so stdout stays plain JSON for a `.dwg` run. A missing
   converter gives one ERROR line with the download page. README gets a "DWG files" section with the
