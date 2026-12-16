@@ -32,10 +32,50 @@ PROXY_ENV_KEYS = (
 )
 
 
+CONFIG_ENV = "CADLINGUA_CONFIG"
+
+
+def in_source_tree() -> bool:
+    """True when the package runs from the repository (a clone, a ZIP, `pip install -e .`): its
+    parent folder is then `engine/`, which holds `config/default_config.example.json`."""
+    return (PROJECT_ROOT / "config" / "default_config.example.json").is_file()
+
+
 def app_root() -> Path:
+    """Where `output/` and `logs/` are written and the default `config/` is looked for.
+
+    From the repository: its `engine/` folder. Installed with pip: the current folder, because
+    the package's parent is then site-packages and nothing may be written there.
+    """
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
-    return PROJECT_ROOT
+    if in_source_tree():
+        return PROJECT_ROOT
+    return Path.cwd()
+
+
+def config_file(config_path: str | Path | None = None) -> Path | None:
+    """The config file in use: `--config`, else the CADLINGUA_CONFIG variable, else (only from
+    the repository) `engine/config/default_config.json`. Installed with pip there is no default
+    file: without one of the first two the built-in defaults apply."""
+    if config_path:
+        return Path(config_path)
+    from_env = os.environ.get(CONFIG_ENV, "").strip()
+    if from_env:
+        return Path(from_env)
+    if getattr(sys, "frozen", False) or in_source_tree():
+        path = app_root() / "config" / "default_config.json"
+        return path if path.exists() else DEFAULT_CONFIG_PATH
+    return None
+
+
+def glossary_cache_file(config_path: str | Path | None = None) -> Path | None:
+    """Where the DeepL glossary ids are remembered. From the repository: `engine/config/`, as
+    always. Installed with pip: next to the config file in use, or nowhere if there is none."""
+    if getattr(sys, "frozen", False) or in_source_tree():
+        return app_root() / "config" / "glossary_ids.json"
+    chosen = config_file(config_path)
+    return chosen.parent / "glossary_ids.json" if chosen else None
 
 
 def clear_proxy_env() -> None:
@@ -60,10 +100,8 @@ def save_json(path: Path, data: Any) -> None:
 
 
 def load_config(config_path: str | Path | None = None) -> dict[str, Any]:
-    path = Path(config_path) if config_path else app_root() / "config" / "default_config.json"
-    if not path.exists() and not config_path:
-        path = DEFAULT_CONFIG_PATH
-    config = load_json(path, {})
+    path = config_file(config_path)
+    config = load_json(path, {}) if path else {}
     config.setdefault("target_lang", "DE")
     config.setdefault("source_lang", "auto")
     config.setdefault("use_glossaries", True)
@@ -155,14 +193,13 @@ def prepare_config(
         raise ValueError(MISSING)
 
     if config.get("use_glossaries"):
-        config["glossary_ids"] = resolve_glossaries(config)
+        config["glossary_ids"] = resolve_glossaries(config, glossary_cache_file(config_path))
 
     return config
 
 
-def resolve_glossaries(config: dict[str, Any]) -> dict[str, str]:
-    cache_path = app_root() / "config" / "glossary_ids.json"
-    cached = load_json(cache_path, {})
+def resolve_glossaries(config: dict[str, Any], cache_path: Path | None = None) -> dict[str, str]:
+    cached = load_json(cache_path, {}) if cache_path else {}
     glossary_ids = dict(cached)
     glossary_ids.update(config.get("glossary_ids") or {})
 
@@ -184,7 +221,8 @@ def resolve_glossaries(config: dict[str, Any]) -> dict[str, str]:
         if glossary_id:
             glossary_ids[pair] = glossary_id
 
-    save_json(cache_path, glossary_ids)
+    if cache_path:
+        save_json(cache_path, glossary_ids)
     return glossary_ids
 
 

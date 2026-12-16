@@ -37,6 +37,13 @@ All notable changes to this project are documented here. The format follows
   response header is gone too; glossaries come from `GLOSSARY_<SRC>_<TGT>`. The CSP no longer allows Supabase.
 
 ### Changed
+- Where the CLI writes when it is installed with pip. It used to hang `output/`, `logs/` and
+  `config/` from the folder above the package, which for an installed package is `site-packages`
+  (measured: `site-packages/output/demo_piece_es_DE.dxf` and `site-packages/logs/`). Now an
+  installed CLI writes `output/` and `logs/` in the current folder, reads a config only from
+  `--config` or the new `CADLINGUA_CONFIG` variable, and keeps the glossary-id cache next to that
+  config file (or nowhere). Run from the repository nothing changes: `engine/output`,
+  `engine/logs`, `engine/config/`.
 - `engine/cadlingua/engines/dxf_translator.py` (1166 lines, one class doing six things) is split by
   concern. Each method moved as it was, into one mixin per file: `rules.py` (what is kept and what
   counts as language), `classify.py` (translate or keep, source language), `translate_call.py` (the
@@ -114,6 +121,10 @@ All notable changes to this project are documented here. The format follows
   with 75,000 entities: 13.1 s, 6.3 s before).
 
 ### Added
+- `pyproject.toml`: the engine is an installable package (`pip install .`) with a `cadlingua`
+  command; the version comes from `cadlingua.__version__`, the dependencies are the ones of
+  `requirements.txt` (the web ones as the `web` extra), which stays the way to install everything.
+  `engine/tests/test_packaging.py` checks that the two lists agree and where an installed CLI writes.
 - `.github/workflows/ci.yml`: Python 3.12 and 3.13, `run_tests.py`, `scrub_check.py` and gitleaks over the whole
   history, on every push to `main` and every pull request. Actions are pinned to commit SHAs, gitleaks is a pinned
   release checked against its SHA-256, and there are no secrets and no DeepL key. The suite was run on Linux with

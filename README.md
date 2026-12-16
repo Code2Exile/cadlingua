@@ -61,6 +61,19 @@ counted by state (`labels`), a verdict (`coverage`), the result of the checks ru
 counters (`translated_count`, `skipped_count`, `failed_count`, `proxy_entity_count`,
 `anonymous_block_text_count`, `gdt_lossy_count`) are still there.
 
+To have a `cadlingua` command anywhere, install the engine as a package (`pip install .` from the
+repository; it installs the engine and its three dependencies, not the web app):
+
+```bash
+pip install .
+DEEPL_API_KEY=your-key cadlingua path/to/drawing.dxf --target DE
+```
+
+Installed this way it writes `output/` and `logs/` in the folder you run it from, and reads a
+config file only from `--config PATH` or the `CADLINGUA_CONFIG` variable (there is no default
+config file outside the repository). Run from the repository as above, nothing changes: it keeps
+using `engine/output`, `engine/logs` and `engine/config/default_config.json`.
+
 ## DWG files
 
 The web app takes DXF only. The command line also takes **DWG**, by converting it to DXF, translating
