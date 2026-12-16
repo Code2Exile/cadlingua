@@ -20,7 +20,6 @@ import ezdxf
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "_test_stubs"))
 
 from tests.headless_dryrun import make_engine  # noqa: E402
 

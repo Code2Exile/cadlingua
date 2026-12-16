@@ -13,7 +13,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "_test_stubs"))
 
 from cadlingua.cli import build_parser  # noqa: E402
 from cadlingua.runtime import prepare_config  # noqa: E402

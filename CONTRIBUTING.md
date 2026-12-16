@@ -8,7 +8,7 @@ pull requests are the most useful contributions.
 1. Run the offline suite. It needs no DeepL key and no network:
 
    ```bash
-   python run_tests.py      # must print "22/22 test files passed" (or the new total)
+   python run_tests.py      # every test file must pass: "N/N test files passed"
    ```
 
 2. Add a test next to the code you change (`engine/tests/`, `backend/tests/`, `trust/tests/`).
