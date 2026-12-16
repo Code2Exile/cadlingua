@@ -32,12 +32,17 @@ flowchart LR
 git clone https://github.com/Code2Exile/cadlingua.git
 cd cadlingua
 python -m venv .venv
-source .venv/bin/activate            # Windows: .venv\Scripts\activate
+source .venv/bin/activate            # Windows: .venv\Scripts\activate · Git Bash: source .venv/Scripts/activate
 pip install -r requirements.txt
 
 DEEPL_API_KEY=your-key SELF_HOSTED=1 uvicorn app.main:app --app-dir backend --port 8000
 # Windows PowerShell: $env:DEEPL_API_KEY="your-key"; $env:SELF_HOSTED="1"; uvicorn app.main:app --app-dir backend --port 8000
 ```
+
+To keep the key out of your shell history, copy `.env.example` to `.env`, put the key there and
+start with `uvicorn app.main:app --app-dir backend --port 8000 --env-file .env` instead.
+Without a key, or with one DeepL rejects, the app stops with a one-line message saying what is
+missing.
 
 Open http://127.0.0.1:8000, upload a `.dxf` (there are samples in `public_corpus/`), pick the
 target language and download the translated drawing with its report.
@@ -46,7 +51,7 @@ From the command line, one file at a time:
 
 ```bash
 cd engine
-DEEPL_API_KEY=your-key python -m cadlingua.cli drawing.dxf --target DE -o drawing_DE.dxf
+DEEPL_API_KEY=your-key python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --target DE -o demo_piece_es_DE.dxf
 ```
 
 Docker and server deployment: [DEPLOY.md](DEPLOY.md). All settings: [.env.example](.env.example).
@@ -101,13 +106,14 @@ ENGINE_DEMO=1 SELF_HOSTED=1 uvicorn app.main:app --app-dir backend --port 8000
 
 - **DXF only** in the web app; the CLI opens DWG only if the ODA File Converter is installed locally (its own license applies).
 - Text inside anonymous blocks (AutoCAD tables, dimensions nested in blocks) is **counted, not translated**; the report shows how many.
+- Behind a proxy or antivirus that re-signs HTTPS, point `REQUESTS_CA_BUNDLE` (or `SSL_CERT_FILE`) to your CA bundle; CADlingua passes it to the DeepL client.
 - A machine translation of a drawing is an aid, not a replacement: a qualified engineer should review it before manufacturing.
 - The hosted-service parts (free-tier identity, billing) are not finished: see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Tests
 
 ```bash
-python run_tests.py      # 21 offline test files, no key and no network needed
+python run_tests.py      # 22 offline test files, no key and no network needed
 ```
 
 ## Project layout

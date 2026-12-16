@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A missing or rejected DeepL key now stops the CLI and the web app with one line that says
+  what is missing and where to put it, instead of a traceback or a half-written file.
+- The DeepL client honours `REQUESTS_CA_BUNDLE` / `SSL_CERT_FILE`, so it works behind proxies
+  and antivirus software that re-sign HTTPS.
+- `scrub_check.py` scans only what git would publish, so a key in your git-ignored `.env` or a
+  runtime log no longer fails the test suite.
+
+### Added
+- `backend/tests/test_key_errors.py` (22 offline test files in total).
+
 ## [0.1.0] - 2026-12-16
 
 ### Added
