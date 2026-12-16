@@ -282,6 +282,15 @@ def validate(before, before_texts: dict, after, after_texts: dict, records: list
     if saved is not None:
         ran.append("saved_file_matches")
         saved_texts = saved.texts()
+        holders = [(slot.key, slot.container, slot.entity_type, slot.field) for slot in after.slots]
+        read_back = [(slot.key, slot.container, slot.entity_type, slot.field) for slot in saved.slots]
+        if (after_texts.keys() != saved_texts.keys()
+                and [h[1:] for h in holders] == [h[1:] for h in read_back]):
+            # A DXF R12 may be written without handles, and the ones ezdxf gives the entities when
+            # it reads the file back are then not the ones they had in memory. The labels are the
+            # same holders in the same order: pair them by position.
+            saved_texts = {mine[0]: saved_texts[theirs[0]] for mine, theirs in zip(holders, read_back)}
+            report.warnings.append("the file does not keep handles: its labels were compared by position")
         for key in after_texts.keys() - saved_texts.keys():
             report.add("saved_file_matches", f"label missing in the saved file: {after_texts[key]!r}", key)
         for key in saved_texts.keys() - after_texts.keys():
