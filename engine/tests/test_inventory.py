@@ -200,9 +200,37 @@ def test_every_kind_of_text_holder_gets_the_expected_state():
           "DIMENSION, MULTILEADER, TOLERANCE, proxy, unknown type: expected state, reason and saved text")
 
 
+def test_proxy_objects_outside_the_blocks_are_named_in_the_manifest():
+    """A proxy object in the OBJECTS section was counted (proxy_entity_count) but had no record:
+    the counter named something the manifest did not show."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = Path(tmp) / "in.dxf", Path(tmp) / "out.dxf"
+        doc = ezdxf.new("R2018", setup=True)
+        doc.modelspace().add_text("BOMBA DE AGUA")
+        doc.saveas(str(src))
+        owner = doc.rootdict.dxf.handle
+        extra = (f"  0\nACAD_PROXY_OBJECT\n  5\nFFF3\n330\n{owner}\n100\nAcDbProxyObject\n"
+                 " 90\n499\n 91\n500\n 95\n0\n 70\n0\n")
+        raw = src.read_text(encoding="utf-8")
+        end = raw.index("  0\nENDSEC", raw.index("\nOBJECTS\n"))
+        src.write_text(raw[:end] + extra + raw[end:], encoding="utf-8")
+
+        engine = make_engine()
+        engine.translate_document(src, out)
+        manifest = engine.manifest
+        assert engine.gap_counters["proxy_entity_count"] == 1, engine.gap_counters
+        assert manifest["unreadable_objects"] == [{"handle": "FFF3", "type": "ACAD_PROXY_OBJECT"}], manifest["unreadable_objects"]
+        # it is not a label: one label, translated, and the verdict does not change
+        assert manifest["counts"]["total"] == 1 and manifest["coverage"] == "complete", manifest["counts"]
+        assert manifest["validation"]["status"] == "passed"
+    print("  [PASS] proxy object in OBJECTS: counted and named in unreadable_objects (handle FFF3); "
+          "not a label, coverage unchanged")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_engine_and_telemetry_share_one_inventory, test_every_label_has_exactly_one_state,
+             test_proxy_objects_outside_the_blocks_are_named_in_the_manifest,
              test_every_kind_of_text_holder_gets_the_expected_state]
     failed = 0
     for fn in tests:

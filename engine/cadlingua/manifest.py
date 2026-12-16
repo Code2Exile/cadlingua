@@ -166,6 +166,9 @@ def build_manifest(*, records: list[LabelRecord], inventory, input_path, output_
         "reasons": count_reasons(records),
         "safety_labels": sum(1 for record in records if record.safety),
         "unreadable_entities": unreadable,
+        # Proxy objects that are not drawn (OBJECTS section): data of another application that
+        # cannot be read. They are not labels, so they do not change `coverage`; they are named.
+        "unreadable_objects": list(getattr(inventory, "unreadable_objects", ())),
         "entities_scanned": inventory.entity_count,
         "empty_text_entities": inventory.empty_text_count,
         "dimensions_without_override": inventory.dimension_without_override_count,
