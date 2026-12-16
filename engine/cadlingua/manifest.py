@@ -36,6 +36,13 @@ REVIEW_WHEN_KEPT = frozenset({
     "short_uppercase_word",    # EJE, TAPA, PUMP: 3-4 capitals are kept as if they were codes
     "short_label",             # Nº 5, S/N: fewer than 3 letters and not mostly digits
     "cad_escape_with_text",    # %%U TITLE: the whole label is kept because of the escape
+    "already_in_target_language",  # one word from the English list and none from the Spanish one:
+                                   # "Gas inerte" reads as English to that rule
+})
+
+# A kept label that is not preserved on purpose: text the engine cannot handle at all.
+UNSUPPORTED_WHEN_KEPT = frozenset({
+    "unsupported_script",      # words in Cyrillic, Greek, CJK...: the classifier only knows Latin
 })
 
 

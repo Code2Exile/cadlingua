@@ -16,7 +16,7 @@ from .. import __version__ as ENGINE_VERSION
 from ..inventory import (ANON_DIMENSION, ANON_OTHER, ANON_TABLE, ANON_U, DIMENSION_TYPES,
                          MULTILEADER_TYPES, Inventory)
 from ..manifest import (FAILED, NEEDS_REVIEW, PRESERVED, REVIEW_WHEN_KEPT, TRANSLATED,
-                        UNSUPPORTED, LabelRecord, build_manifest)
+                        UNSUPPORTED, UNSUPPORTED_WHEN_KEPT, LabelRecord, build_manifest)
 from ..mtext import count_stacks, format_displaced
 from ..postconditions import DeliveryRejected, label_problem, rejection_message, validate
 from ..telemetry import is_safety_text
@@ -203,7 +203,7 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             record.state, record.reason = PRESERVED, "gdt_frame"
             return record
         if not slot.writable:
-            if translate or why in REVIEW_WHEN_KEPT:
+            if translate or why in REVIEW_WHEN_KEPT or why in UNSUPPORTED_WHEN_KEPT:
                 record.state = UNSUPPORTED
                 record.reason = slot.note or self._UNSUPPORTED_REASONS.get(slot.container_kind, "not_writable")
             else:
@@ -211,7 +211,12 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             return record
         if not translate:
             record.action = "kept"
-            record.state = NEEDS_REVIEW if why in REVIEW_WHEN_KEPT else PRESERVED
+            if why in UNSUPPORTED_WHEN_KEPT:
+                record.state = UNSUPPORTED
+            elif why in REVIEW_WHEN_KEPT:
+                record.state = NEEDS_REVIEW
+            else:
+                record.state = PRESERVED
             record.reason = why
             return record
 
