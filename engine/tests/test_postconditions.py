@@ -315,6 +315,32 @@ def test_protected_tokens():
     print("  [PASS] protected tokens: numbers, codes, units, tolerances and <> as a multiset")
 
 
+def test_short_units_next_to_a_number_are_protected():
+    """`LENGTH 5 in` -> `LÄNGE 5 en` was accepted: only the units the engine shields were compared."""
+    from cadlingua.postconditions import label_problem
+
+    def problem(before, after):
+        return label_problem(before, after, before, after)
+
+    changed = [("LENGTH 5 in", "LÄNGE 5 en"), ("PAR 40 Nm", "DREHMOMENT 40 nm"), ("FUERZA 3 kN", "KRAFT 3 KN"),
+               ("TENSION 24 V", "SPANNUNG 24 W"), ("CAPACIDAD 5 l", "INHALT 5 L"), ("GIRO 90°", "DREHUNG 90")]
+    for before, after in changed:
+        found = problem(before, after)
+        assert found and found[0] == "protected_token_changed", (before, after, found)
+    assert "unit '5in'" in problem("LENGTH 5 in", "LÄNGE 5 en")[1]
+
+    kept = [("LENGTH 5 in", "LÄNGE 5 in"), ("TENSION 24 V MAX", "MAX. SPANNUNG 24 V"),
+            ("HOJA 1 DE 2", "BLATT 1 VON 2"),            # a word after a number is not a unit
+            ("DE 3 A 5 MM", "VON 3 BIS 5 MM"),           # "A" between two numbers is "to"
+            ("2 tornillos y 3 tuercas", "2 Schrauben und 3 Muttern"),
+            ("PRESION 10 bar", "DRUCK 10 bar")]
+    for before, after in kept:
+        assert problem(before, after) is None, (before, after, problem(before, after))
+    assert protected_tokens("PRESION 10 bar")[("unit", "10bar")] == 1          # counted once, not twice
+    print("  [PASS] 5 in -> 5 en, 40 Nm -> 40 nm, 3 kN -> 3 KN, 24 V -> 24 W, 5 l -> 5 L, 90° -> 90: "
+          "protected_token_changed; '1 DE 2' -> '1 VON 2' and '3 A 5' -> '3 BIS 5' are free to change")
+
+
 class _Polish(DemoTranslator):
     """Answers with characters that a DXF older than R2007 (code page 1252) cannot hold."""
 
@@ -388,7 +414,7 @@ if __name__ == "__main__":
              test_validator_jumps_when_the_saved_file_differs,
              test_validator_jumps_when_the_saved_file_has_other_geometry_or_tables,
              test_each_check_catches_its_own_violation,
-             test_protected_tokens]
+             test_protected_tokens, test_short_units_next_to_a_number_are_protected]
     failed = 0
     for fn in tests:
         try:
