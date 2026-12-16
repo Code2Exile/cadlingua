@@ -59,7 +59,9 @@ counted by state (`labels`), a verdict (`coverage`), the result of the checks ru
 (`validation`) and the path of the per-label manifest it wrote next to the drawing
 (`<output>.manifest.json`, or `--manifest PATH`). See [What you get](#what-you-get). The older
 counters (`translated_count`, `skipped_count`, `failed_count`, `proxy_entity_count`,
-`anonymous_block_text_count`, `gdt_lossy_count`) are still there.
+`anonymous_block_text_count`, `gdt_lossy_count`) are still there. The command line refuses, before doing any work,
+an output path that is the input drawing (it would overwrite the original) and a target language DeepL would not accept
+(`EN` or `PT` without a region: use `EN-GB`, `EN-US`, `PT-PT` or `PT-BR`).
 
 The web app imports `cadlingua` as an installed package, so the install above is not optional.
 `pip install .` alone gives the engine, its three dependencies and a `cadlingua` command anywhere,
@@ -135,8 +137,8 @@ nothing was translated** (`public_corpus/demo_piece_es.dxf`, six labels):
 |---|---|
 | `translated` | Sent to the translator and written back. |
 | `preserved` | Kept verbatim on purpose; the reason names the rule: a number or size (`dimension_or_number`), a view label or scale, a one-character mark, a code with more digits than letters (`A-02`), a GD&T frame. |
-| `needs_review` | Written or kept, but look at it: a short label kept by a length rule (`NO`, `EJE`, `PLAN`, `Nº 5`), a label kept whole because of a `%%U` escape, text in an anonymous `*U` block or a MULTILEADER (not checked in AutoCAD), a dimension override whose drawn block is not regenerated, a stacked tolerance flattened to `H7/h6`, a safety warning. |
-| `unsupported` | Real text the engine cannot write: an AutoCAD table or dimension block, a proxy entity, a multiline attribute, an entity type it does not know. |
+| `needs_review` | Written or kept, but look at it: a short label kept by a length rule (`NO`, `EJE`, `PLAN`, `Nº 5`), a label kept whole because of a `%%U` escape, text in an anonymous `*U` block or a MULTILEADER (not checked in AutoCAD), a dimension override whose drawn block is not regenerated, a stacked tolerance flattened to `H7/h6`, a safety warning., a label the translator gave back unchanged (`unchanged_by_translator`), a label whose inline format moved (`inline_format_moved`: a colour or height around one word, a column break, a lost paragraph break), a label the engine guesses is already in the target language (`already_in_target_language`). |
+| `unsupported` | Real text the engine cannot write: an AutoCAD table or dimension block, a proxy entity, a multiline attribute, an entity type it does not know., text in a non-Latin script (`unsupported_script`: Cyrillic, Greek, CJK; the classifier only knows Latin). |
 | `failed` | The translator raised an error, or its answer was empty, kept a protection tag or changed a number, code, unit or tolerance. The label stays as it was. |
 
 **A verdict instead of a ratio.** `coverage` is `complete` only when every label has a state and that state
@@ -146,16 +148,39 @@ Otherwise `needs_review`, `incomplete` (something failed or is unsupported),
 `unknown` (an entity whose text cannot be read) or `no_labels`. The CLI exits 0 when the drawing is
 delivered and prints `WARNING: not every label was translated: …` on stderr when it is not `complete`.
 
+`delivery` says what happened to the file: `delivered`; `rejected` (a check before delivery failed: nothing is written under
+the requested name); or `aborted` (the translator failed for every label: nothing is written and `output` is `null`).
+The manifest also lists, under `unreadable_objects`, the proxy objects that are not drawn (OBJECTS section), so every
+proxy the counter reports is named.
+
+**Exit codes of the command line:**
+
+| Code | Meaning |
+|---|---|
+| 0 | Delivered. Read the warning on stderr if the verdict is not `complete`. |
+| 1 | An error: no key, a file that cannot be read, a failed conversion, every label failed (`aborted`), an output path that is the input drawing, a target such as `EN` or `PT` without a region. |
+| 2 | The input file does not exist. |
+| 3 | A check before delivery failed (`rejected`). |
+| 4 | `--require-complete` was given and the drawing was delivered but is not settled: its verdict is not `complete` or `no_labels`, or the checks could not compare everything (`passed_unverified`). |
+
+`--require-complete` is for unattended runs: it keeps a script from taking a `needs_review` drawing for a finished one.
+
 **Checks before delivery.** The drawing is saved under a temporary name, read back, and only gets
 the name you asked for if five checks pass: every label has a record and none appeared or vanished;
 numbers, codes, units, tolerances and `<>` are the same in every label before and after; no
-protection tag is left in a text; every entity keeps its handle, its type and its geometry
-(compared in memory before saving, with the declared text and fit changes the only differences); the file on disk, read back,
-holds the text the manifest says, the same number of entities and the same blocks. If one fails, the CLI exits with
-code 3, writes nothing under the requested name (the file is kept as `<name>.rejected.dxf`) and the
+protection tag is left in a text; the label guard also holds short units next to a number (`5 in`, `24 V`);
+and the saved file as a whole matches the drawing: before translating, the drawing is saved unchanged as a baseline,
+and at the end both files are read raw and every object is compared by handle in TABLES, BLOCKS, ENTITIES and OBJECTS
+(HEADER, CLASSES and the dictionary entry where ezdxf stamps its version and the time are left out). Only the text of
+the labels and the height and width of an MTEXT, as the label's record declares them, may differ. If one check fails, the
+CLI exits with code 3, writes nothing under the requested name (the file is kept as `<name>.rejected.dxf`) and the
 manifest lists each violation with the handle of the entity; the web app answers 422 with the reason.
-These checks cost time: on a synthetic drawing with 75,000 entities a run took 13.1 s instead of
-6.3 s (about twice; measured in demo mode, without the DeepL calls).
+
+`validation` is `passed`, `failed`, or `passed_unverified` when some entities could not be fingerprinted for the comparison
+(the count is `unverified_entities`; the CLI warns on stderr and `--require-complete` refuses it).
+
+These checks cost time: on a synthetic drawing with 75,000 entities a run took 15.7 s instead of
+6.3 s (about 2.5 times; measured in demo mode, without the DeepL calls).
 
 **From the web app.** The response headers carry the counts, and the upload page shows them:
 
@@ -168,7 +193,7 @@ X-Labels-Needs-Review: 1     the stacked tolerance H7/h6
 X-Labels-Unsupported: 0
 X-Labels-Failed: 0
 X-Coverage: needs_review
-X-Validation: passed
+X-Validation: passed         or passed_unverified, or not_run
 
 public_corpus/ezdxf_mit/acad_table_simple.dxf -> acad_table_simple_DE.dxf
 X-Labels-Total: 7
