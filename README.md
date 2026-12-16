@@ -1,20 +1,32 @@
 # CADlingua
 
-Translate the text of DXF technical drawings with DeepL while geometry, dimensions and
-drawing codes stay exactly where they are. Every translated file comes with a report of what
-could **not** be translated, so nobody ships a half-translated drawing thinking it is complete.
+CADlingua translates the text of DXF technical drawings with DeepL for engineering teams that
+send drawings abroad, keeps geometry, dimensions and codes untouched, and reports per file what it
+could not translate.
 
-![Upload page with translation report](docs/screenshot.png)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Python 3.13 tested](https://img.shields.io/badge/python-3.13%20tested-3776AB?logo=python&logoColor=white)](requirements.txt)
 
-## What it does
+**Before you start:**
+- **A [DeepL API](https://www.deepl.com/pro-api) key is required to translate.** DeepL does the
+  translation; CADlingua reads the drawing, protects what must not change, rebuilds the DXF and
+  reports the gaps. There is no offline translator.
+- **DXF only** in the web app. Export DWG to DXF from your CAD tool first.
+- **A qualified engineer should review** a translated drawing before manufacturing.
 
-- Rewrites TEXT, MTEXT, block attributes, leaders and dimension text in a DXF; coordinates are untouched.
-- Keeps dimensions, tolerances, scales and codes verbatim (`Ø12`, `R5`, `1:50`, `H7/h6`).
-- Preserves MTEXT formatting (paragraphs, fonts, heights). Labels that would overflow their box can be shortened with abbreviations you define in a domain pack (none by default).
-- Uses DeepL glossaries per language pair and optional per-company *domain packs* (brand names to keep, internal code formats, abbreviations): see `engine/domains/example_industrial.json`.
-- Reports silent gaps per file: labels that failed, text inside anonymous blocks (tables, dimensions in blocks), GD&T stacks to check by hand, proxy entities, completeness.
+```mermaid
+flowchart LR
+    A[DXF drawing] --> B[Read labels: TEXT, MTEXT, attributes, leaders, dimension text]
+    B --> C[Protect dimensions, tolerances, scales and codes]
+    C --> D[DeepL with a glossary per language pair]
+    D --> E[Rebuild the DXF with the same coordinates and formatting]
+    B --> F[Gap scan: table and block text, GD&T stacks, proxy entities]
+    E --> G[Translated DXF]
+    F --> H[Report per file]
+    E --> H
+```
 
-## Try it in two minutes (no DeepL key)
+## Translate a drawing
 
 ```bash
 git clone https://github.com/Code2Exile/cadlingua.git
@@ -23,22 +35,14 @@ python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-ENGINE_DEMO=1 SELF_HOSTED=1 uvicorn app.main:app --app-dir backend --port 8000
-# Windows PowerShell: $env:ENGINE_DEMO="1"; $env:SELF_HOSTED="1"; uvicorn app.main:app --app-dir backend --port 8000
-```
-
-Open http://127.0.0.1:8000 and upload a file from `public_corpus/`. In demo mode the real engine
-processes the drawing but each label is only marked `[DE] …` instead of translated.
-
-## Translate for real
-
-Get a DeepL API key (the free plan works), then:
-
-```bash
 DEEPL_API_KEY=your-key SELF_HOSTED=1 uvicorn app.main:app --app-dir backend --port 8000
+# Windows PowerShell: $env:DEEPL_API_KEY="your-key"; $env:SELF_HOSTED="1"; uvicorn app.main:app --app-dir backend --port 8000
 ```
 
-Or from the command line, one file at a time:
+Open http://127.0.0.1:8000, upload a `.dxf` (there are samples in `public_corpus/`), pick the
+target language and download the translated drawing with its report.
+
+From the command line, one file at a time:
 
 ```bash
 cd engine
@@ -46,6 +50,44 @@ DEEPL_API_KEY=your-key python -m cadlingua.cli drawing.dxf --target DE -o drawin
 ```
 
 Docker and server deployment: [DEPLOY.md](DEPLOY.md). All settings: [.env.example](.env.example).
+
+## What you get
+
+The web app returns `<name>_<LANG>.dxf` (for example `demo_piece_es_DE.dxf`) and the report in the
+response headers, which the upload page shows as a table. A real excerpt, **produced by the demo
+mode below, so the counts are real but nothing was translated**:
+
+```text
+public_corpus/demo_piece_es.dxf -> demo_piece_es_DE.dxf
+X-Translated-Count: 2        labels sent to the translator
+X-Skipped-Count: 4           kept as-is: codes, dimensions, already in target
+X-Gdt-Lossy-Count: 1         GD&T stack (H7/h6) to verify by hand
+X-Any-Silent-Risk: true
+
+public_corpus/ezdxf_mit/acad_table_simple.dxf -> acad_table_simple_DE.dxf
+X-Translated-Count: 0
+X-Anon-Block-Count: 7        labels inside an AutoCAD table: counted, NOT translated
+X-Completeness: 0.0
+X-Any-Silent-Risk: true
+```
+
+## Check the pipeline without a key: labels are marked, not translated
+
+`ENGINE_DEMO=1` runs the real engine with a stand-in translator. **Nothing is translated**: each
+label is only marked `[DE] …`. It shows which labels would go to DeepL, what is protected and what
+the report flags; the page says so in a banner and its footer reads `engine: demo, no translation`.
+
+```bash
+ENGINE_DEMO=1 SELF_HOSTED=1 uvicorn app.main:app --app-dir backend --port 8000
+```
+
+## What it does
+
+- Rewrites TEXT, MTEXT, block attributes, leaders and dimension text in a DXF; coordinates are untouched.
+- Keeps dimensions, tolerances, scales and codes verbatim (`Ø12`, `R5`, `1:50`, `H7/h6`).
+- Preserves MTEXT formatting (paragraphs, fonts, heights). Labels that would overflow their box can be shortened with abbreviations you define in a domain pack (none by default).
+- Uses DeepL glossaries per language pair and optional per-company *domain packs* (brand names to keep, code formats, abbreviations): see `engine/domains/example_industrial.json`.
+- Reports silent gaps per file: labels that failed, text inside anonymous blocks (tables, dimensions in blocks), GD&T stacks to check by hand, proxy entities, completeness.
 
 ## Your own settings stay out of git
 
@@ -57,9 +99,10 @@ Docker and server deployment: [DEPLOY.md](DEPLOY.md). All settings: [.env.exampl
 
 ## Limits worth knowing
 
-- **DXF only** in the web app. Export DWG to DXF from your CAD tool first.
+- **DXF only** in the web app; the CLI opens DWG only if the ODA File Converter is installed locally (its own license applies).
 - Text inside anonymous blocks (AutoCAD tables, dimensions nested in blocks) is **counted, not translated**; the report shows how many.
 - A machine translation of a drawing is an aid, not a replacement: a qualified engineer should review it before manufacturing.
+- The hosted-service parts (free-tier identity, billing) are not finished: see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Tests
 
@@ -73,9 +116,14 @@ python run_tests.py      # 21 offline test files, no key and no network needed
 engine/cadlingua/   translation engine, CLI, trust telemetry
 backend/app/        FastAPI service + upload page
 trust/              optional LLM second-opinion reviewer, disclaimer texts
-public_corpus/      demo drawings (synthetic + ezdxf examples)
+public_corpus/      sample drawings (synthetic + ezdxf examples)
 docs/ROADMAP.md     what works, open decisions, known limitations
 ```
+
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security
+problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

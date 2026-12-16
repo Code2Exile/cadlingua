@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html); 0.x releases are initial development.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-16
+
+### Added
+- DXF translation with DeepL: TEXT, MTEXT, block attributes, leaders and dimension text, with
+  geometry, dimensions, tolerances and drawing codes preserved.
+- DeepL glossaries per language pair (`GLOSSARY_<SRC>_<TGT>`) and per-company domain packs.
+- Per-file report of what could not be translated: failed labels, text in anonymous blocks,
+  lossy GD&T stacks, proxy entities, completeness.
+- FastAPI service with an upload page, a CLI, `SELF_HOSTED=1` single-user mode and
+  `ENGINE_DEMO=1` pipeline check without a key (labels marked, not translated).
+- Optional LLM second-opinion reviewer (`trust/`), model set with `CADLINGUA_REVIEW_MODEL`.
+- 21 offline test files (`python run_tests.py`), Dockerfile and deployment guide.
+- Contributing guide, security policy, issue and pull request templates.
+
+[Unreleased]: https://github.com/Code2Exile/cadlingua/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Code2Exile/cadlingua/releases/tag/v0.1.0
