@@ -300,8 +300,10 @@ class Inventory:
         is_mleader = etype in MULTILEADER_TYPES
         skip_height = skip_width = is_mtext     # first 40/41 only: char height and width
         digest = blake2b(digest_size=8)
-        for tag in tags:
+        for position, tag in enumerate(tags):
             code = tag.code
+            if code == 0 and position:
+                break       # sub-entities (ATTRIB, VERTEX, SEQEND) follow: each has its own fingerprint
             if code in text_codes:
                 continue
             if is_mtext and code == 40 and skip_height:

@@ -45,6 +45,18 @@ All notable changes to this project are documented here. The format follows
   A DIMENSION text override inside a named block is now translated like one in a layout.
 - In a `*T` or `*D` block, a plain number is reported as `preserved` and only real text as
   `unsupported`; `anonymous_block_text_count` still counts both (an upper bound).
+- Postconditions before delivery (`engine/cadlingua/postconditions.py`). The drawing is saved
+  under a temporary name, read back, and gets the requested name only if five checks pass:
+  every label has a record and nothing appeared or vanished; numbers, codes, units, tolerances
+  and `<>` are the same multiset in every label; no protection tag is left; every entity keeps
+  its handle, type and all DXF tags except the label text (an MTEXT may shrink only where its
+  record declares it); the file on disk holds each record's final text. If one fails the engine
+  raises `DeliveryRejected`, the file is kept as `<name>.rejected.dxf` and the manifest lists the
+  violations with their handles.
+- A translator answer that is empty, keeps a protection tag or changes a number, code, unit or
+  tolerance is no longer written: that label stays as it was with state `failed` and the reason,
+  and the rest of the drawing is delivered. Not measured with a real DeepL key: how often its
+  answers trip this guard.
 
 ### Added
 - `public_corpus/web/`: four AutoCAD drawings (CC0, from omd-test-drawings) with `.dxf` and `.dwg`, provenance in
@@ -58,6 +70,9 @@ All notable changes to this project are documented here. The format follows
 - `engine/tests/test_inventory.py`: on the 16 corpus drawings the engine's records equal an
   independent walk of the input; every label has one state; a drawing with every kind of text
   holder gets the expected state per label and the saved file holds each record's final text.
+- `engine/tests/test_postconditions.py`: 17 clean drawings pass the five checks; a translator that
+  changes a number costs one label; a translator that touches a dimension it was not given, moves
+  a line, or a save that writes something else, gets the delivery rejected.
 
 ### Removed
 - `telemetry.completeness()` and `telemetry.build_telemetry()`: the ratio left out everything that

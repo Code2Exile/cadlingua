@@ -17,8 +17,10 @@ from .. import __version__ as ENGINE_VERSION
 from ..inventory import (ANON_DIMENSION, ANON_OTHER, ANON_TABLE, ANON_U, DIMENSION_TYPES,
                          MULTILEADER_TYPES, Inventory)
 from ..manifest import (FAILED, NEEDS_REVIEW, PRESERVED, REVIEW_WHEN_KEPT, TRANSLATED,
-                        UNSUPPORTED, LabelRecord, build_manifest)
+                        UNSUPPORTED, LabelRecord, build_manifest, sha256_of)
 from ..mtext import count_stacks, tokenize_mtext
+from ..postconditions import (UNIT_TOKEN_RX, DeliveryRejected, label_problem, rejection_message,
+                              validate)
 from ..telemetry import is_safety_text
 import logging
 import subprocess
@@ -231,13 +233,9 @@ class DWGDXFTranslator:
         "instalacion", "instalación", "denominacion", "denominación",
         "comprobado", "supervisado", "dibujado", "firmas", "escala",
     }
-    PROTECTED_TOKEN_RX = re.compile(
-        r"(?<![A-Za-z0-9])("
-        r"\d+(?:[.,]\d+)?\s*(?:m3/h|m³/h|m2|m²|m3|min|mm\.w\.c\.|mm|cm|bar|kW|MW|kW/h|kg/h|kg|°C|degC|%)"
-        r"|m3/h|m³/h|m2|m²|mm\.w\.c\."
-        r")(?![A-Za-z0-9])",
-        re.IGNORECASE,
-    )
+    # Number-with-unit tokens shielded from the translator. Defined next to the validator
+    # (postconditions.py) so what is protected and what is checked afterwards is one regex.
+    PROTECTED_TOKEN_RX = UNIT_TOKEN_RX
 
     def __init__(self, config=None):
         self.config = config or {}
@@ -332,7 +330,11 @@ class DWGDXFTranslator:
             # Step 2: Translate DXF
             logger.info("Translating DXF...")
             translated_dxf = temp_path / f"{input_file.stem}_translated.dxf"
-            self._translate_dxf(temp_dxf, translated_dxf)
+            try:
+                self._translate_dxf(temp_dxf, translated_dxf)
+            except DeliveryRejected:
+                self._manifest_for_dwg(input_file, None)
+                raise
 
             # Step 3: Convert back to DWG
             logger.info("Converting translated DXF back to DWG...")
@@ -340,10 +342,24 @@ class DWGDXFTranslator:
                 # If conversion back fails, at least save as DXF
                 logger.warning("Could not convert back to DWG, saving as DXF")
                 shutil.copy2(translated_dxf, output_file.with_suffix('.dxf'))
+                self._manifest_for_dwg(input_file, output_file.with_suffix('.dxf'))
                 return output_file.with_suffix('.dxf')
 
             logger.info(f"Successfully translated DWG: {output_file}")
+            self._manifest_for_dwg(input_file, output_file)
             return output_file
+
+    def _manifest_for_dwg(self, dwg_file, delivered_file):
+        """Point the manifest at the user's files: the checks ran on the DXF in between."""
+        manifest = getattr(self, "manifest", None)
+        if not manifest:
+            return
+        manifest["input"] = {"path": str(dwg_file), "sha256": sha256_of(dwg_file)}
+        manifest["validated_as"] = "DXF converted from the DWG by the ODA File Converter"
+        if delivered_file is None:
+            manifest["rejected_output"] = None      # it was a temporary DXF, already gone
+        else:
+            manifest["output"] = {"path": str(delivered_file), "sha256": sha256_of(delivered_file)}
 
     def _run_oda_converter(self, cmd, operation_name):
         """Run ODA converter with robust error handling"""
@@ -532,6 +548,7 @@ class DWGDXFTranslator:
         # slots and the report counts these same slots, so they cannot disagree.
         inventory = Inventory(doc, signatures=True)
         self.inventory = inventory
+        before_texts = inventory.texts()       # captured now: the slots read the live entities
         records = [self._process_slot(slot) for slot in inventory]
         self.records = records
         self.translated_count = sum(1 for r in records if r.action == "translated")
@@ -541,14 +558,36 @@ class DWGDXFTranslator:
         self.gap_counters = {key: int(legacy[key]) for key in
                              ("proxy_entity_count", "anonymous_block_text_count", "gdt_lossy_count")}
 
-        # Save translated document
-        doc.saveas(str(output_file))
+        # Postconditions BEFORE delivering. A second walk of the document measures what really
+        # changed; the drawing is saved under a temporary name and read back from disk, and only
+        # if every check passes does it get the requested name.
+        output_file = Path(output_file)
+        pending = output_file.with_name(output_file.name + ".tmp")
+        # Walk again BEFORE saving: ezdxf normalises some entities while it exports them, and
+        # the two fingerprints must be taken in the same condition.
+        after = Inventory(doc, signatures=True)
+        after_texts = after.texts()
+        self._save_document(doc, pending)
+        validation = validate(inventory, before_texts, after, after_texts, records,
+                              saved=Inventory(ezdxf.readfile(str(pending))))
+        delivered = validation["status"] == "passed"
+        rejected_copy = None
+        if delivered:
+            os.replace(pending, output_file)
+        else:
+            rejected_copy = output_file.with_name(f"{output_file.stem}.rejected{output_file.suffix}")
+            os.replace(pending, rejected_copy)
         cfg = getattr(self, "config", {}) or {}
         self.manifest = build_manifest(
             records=records, inventory=inventory, input_path=input_file, output_path=output_file,
             target_lang=cfg.get("target_lang"), demo=bool(cfg.get("demo")),
-            engine_version=ENGINE_VERSION, validation=None, delivered=True,
+            engine_version=ENGINE_VERSION, validation=validation, delivered=delivered,
         )
+        if not delivered:
+            self.manifest["rejected_output"] = str(rejected_copy)
+            message = rejection_message(validation)
+            logger.error(message)
+            raise DeliveryRejected(message, self.manifest)
         logger.info(
             f"Translated {self.translated_count} text entities; "
             f"skipped {self.skipped_count}; failed {self.failed_count}"
@@ -569,6 +608,10 @@ class DWGDXFTranslator:
                 f"Output DXF saved but incomplete."
             )
         return output_file
+
+    def _save_document(self, doc, path):
+        """Write the translated document (one place, so a test can stand in for a bad save)."""
+        doc.saveas(str(path))
 
     # Not writable: why, by container kind (the slot's own note wins when it has one).
     _UNSUPPORTED_REASONS = {
@@ -638,6 +681,17 @@ class DWGDXFTranslator:
             logger.error(f"Translation error for {slot.entity_type}: {e}")
             record.action = "failed"
             record.state, record.reason, record.detail = FAILED, "translator_error", str(e)[:300]
+            return record
+
+        # Guard for this one label: an answer that is empty, keeps a protection tag or changes a
+        # number, code, unit or tolerance is not written. The label stays as it was (`failed`),
+        # so one bad answer costs one label and not the drawing.
+        problem = label_problem(slot.visible(original), slot.visible(final), original, final)
+        if problem:
+            record.action = "failed"
+            record.state, record.reason = FAILED, problem[0]
+            record.detail = f"{problem[1]}; answer not written: {final!r}"[:400]
+            logger.warning(f"Translation of {slot.entity_type} {slot.handle} not written: {problem[1]}")
             return record
 
         slot.write(final)

@@ -1,0 +1,283 @@
+"""Postconditions checked before a translated drawing is delivered.
+
+The engine says what it did (the manifest records). This module measures what actually changed,
+from two walks of the document it did not write (`Inventory` before and after) and from the saved
+file read back from disk, and compares the three:
+
+  inventory_complete     every label has a record with a valid state; nothing appeared or vanished;
+                         a label the records call preserved, unsupported or failed is byte-identical
+  protected_tokens       numbers, codes, units, tolerances and `<>` are the same multiset in every
+                         label before and after
+  placeholders_restored  no `<x id="0"/>` protection tag and no new XML escape is left in a label
+  geometry_by_handle     every entity keeps its handle, type and all DXF tags except the label text
+                         (an MTEXT may change height/width only where the record declares it)
+  saved_file_matches     the file on disk holds exactly the final text of every record
+
+All five are critical: if one fails the drawing is not delivered as good (`DeliveryRejected`),
+and the manifest lists the violations with the handle of each.
+
+`label_problem` is the same token check for ONE label. The engine calls it on each translator
+answer, so an answer that changes a number costs that one label (kept as it was, state `failed`)
+instead of the whole drawing. The checks here run afterwards on everything, whatever the engine
+believed.
+"""
+from __future__ import annotations
+
+import re
+from collections import Counter
+from typing import Any, Iterable
+
+from .manifest import NEEDS_REVIEW, STATES, TRANSLATED
+
+# A number glued or next to a unit. The engine protects these from the translator with XML
+# placeholders (it is `DWGDXFTranslator.PROTECTED_TOKEN_RX`), so they must come back verbatim.
+UNIT_TOKEN_RX = re.compile(
+    r"(?<![A-Za-z0-9])("
+    r"\d+(?:[.,]\d+)?\s*(?:m3/h|m³/h|m2|m²|m3|min|mm\.w\.c\.|mm|cm|bar|kW|MW|kW/h|kg/h|kg|°C|degC|%)"
+    r"|m3/h|m³/h|m2|m²|mm\.w\.c\."
+    r")(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+_NUMBER_RX = re.compile(r"\d+(?:[.,]\d+)*")
+_RUN_SPLIT_RX = re.compile(r"[\s\[\](){}\"'«»“”]+")
+_PLACEHOLDER_RX = re.compile(r"<x\s+id=|</x>", re.IGNORECASE)
+_XML_ESCAPES = ("&amp;", "&lt;", "&gt;")
+_EDGE_PUNCTUATION = ".,;:!?"
+
+MAX_VIOLATIONS_LISTED = 50
+MIN_HEIGHT_RATIO = 0.65     # the engine never shrinks an MTEXT below 65 % of its height
+
+CHECKS = ("inventory_complete", "protected_tokens", "placeholders_restored",
+          "geometry_by_handle", "saved_file_matches")
+
+
+class DeliveryRejected(Exception):
+    """A critical postcondition failed: the translated drawing was not delivered."""
+
+    def __init__(self, message: str, manifest: dict | None = None) -> None:
+        super().__init__(message)
+        self.manifest = manifest
+
+
+def protected_tokens(visible: str | None) -> Counter:
+    """Multiset of what a translation must carry over verbatim from a label's visible text.
+
+      ("number", "3605,55")  every run of digits, with its decimals
+      ("code", "H7/h6")      every space-separated run that has a digit and anything else:
+                             codes (DEMO-001-A), sizes (Ø12, M8x1.25), scales (1:50),
+                             tolerances (+0.1/-0.1, ±0,05)
+      ("unit", "5mm")        a number with its unit, spaces removed
+      ("measure", "<>")      the dimension-measurement placeholder
+    """
+    text = visible or ""
+    tokens: Counter = Counter()
+    for match in _NUMBER_RX.finditer(text):
+        tokens[("number", match.group(0))] += 1
+    for run in _RUN_SPLIT_RX.split(text.replace("<>", " ")):
+        run = run.strip(_EDGE_PUNCTUATION)
+        if any(ch.isdigit() for ch in run) and not _NUMBER_RX.fullmatch(run):
+            tokens[("code", run)] += 1
+    for match in UNIT_TOKEN_RX.finditer(text):
+        tokens[("unit", re.sub(r"\s+", "", match.group(0)))] += 1
+    measure = text.count("<>")
+    if measure:
+        tokens[("measure", "<>")] = measure
+    return tokens
+
+
+def _token_diff(before: Counter, after: Counter) -> str:
+    lost = sorted(f"{kind} {value!r}" for (kind, value), n in (before - after).items() for _ in range(n))
+    added = sorted(f"{kind} {value!r}" for (kind, value), n in (after - before).items() for _ in range(n))
+    parts = []
+    if lost:
+        parts.append("lost " + ", ".join(lost[:6]))
+    if added:
+        parts.append("added " + ", ".join(added[:6]))
+    return "; ".join(parts)
+
+
+def _placeholder_problem(before_raw: str, after_raw: str) -> str | None:
+    if _PLACEHOLDER_RX.search(after_raw) and not _PLACEHOLDER_RX.search(before_raw):
+        return "a protection tag <x .../> was left in the text"
+    for escape in _XML_ESCAPES:
+        if after_raw.count(escape) > before_raw.count(escape):
+            return f"an XML escape {escape} was left in the text"
+    return None
+
+
+def label_problem(before_visible: str, after_visible: str,
+                  before_raw: str, after_raw: str) -> tuple[str, str] | None:
+    """(reason, detail) if a translator answer must not be written for this label, else None."""
+    if not (after_visible or "").strip():
+        return "empty_translation", "the translator returned no text"
+    placeholder = _placeholder_problem(before_raw or "", after_raw or "")
+    if placeholder:
+        return "placeholder_not_restored", placeholder
+    before, after = protected_tokens(before_visible), protected_tokens(after_visible)
+    if before != after:
+        return "protected_token_changed", _token_diff(before, after)
+    return None
+
+
+class _Report:
+    def __init__(self) -> None:
+        self.violations: list[dict[str, Any]] = []
+        self.counts = {check: 0 for check in CHECKS}
+        self.warnings: list[str] = []
+
+    def add(self, check: str, detail: str, key: tuple[str, str] | None = None,
+            handle: str | None = None) -> None:
+        self.counts[check] += 1
+        if len(self.violations) < MAX_VIOLATIONS_LISTED:
+            entry: dict[str, Any] = {"check": check, "detail": detail}
+            if key is not None:
+                entry["handle"], entry["field"] = key
+            elif handle is not None:
+                entry["handle"] = handle
+            self.violations.append(entry)
+
+    def to_json(self, ran: Iterable[str]) -> dict[str, Any]:
+        ran = list(ran)
+        total = sum(self.counts.values())
+        return {
+            "status": "failed" if total else "passed",
+            "checks": [{"id": check, "critical": True, "passed": self.counts[check] == 0,
+                        "violations": self.counts[check]} for check in ran],
+            "violations_total": total,
+            "violations": self.violations,
+            "warnings": self.warnings,
+        }
+
+
+def validate(before, before_texts: dict, after, after_texts: dict, records: list,
+             saved=None) -> dict[str, Any]:
+    """Run the postconditions.
+
+    before        Inventory(doc, signatures=True) taken before the engine wrote anything
+    before_texts  before.texts() captured at that moment (the slots read live entities)
+    after         Inventory(doc, signatures=True) of the same document after the engine
+    after_texts   after.texts() captured before the document is saved
+    records       the engine's LabelRecord list (its claim)
+    saved         Inventory of the saved file read back from disk, or None to skip that check
+    """
+    report = _Report()
+    kinds = {slot.key: slot for slot in before.slots}
+    kinds.update({slot.key: slot for slot in after.slots if slot.key not in kinds})
+
+    # -- inventory_complete ----------------------------------------------------------------
+    by_key: dict[tuple[str, str], Any] = {}
+    for record in records:
+        if record.key in by_key:
+            report.add("inventory_complete", "two records for the same label", record.key)
+        by_key[record.key] = record
+        if record.state not in STATES or not record.reason:
+            report.add("inventory_complete", f"record without a valid state ({record.state!r})", record.key)
+    for key in before_texts.keys() - after_texts.keys():
+        report.add("inventory_complete", f"label vanished: {before_texts[key]!r}", key)
+    for key in after_texts.keys() - before_texts.keys():
+        report.add("inventory_complete", f"label appeared: {after_texts[key]!r}", key)
+    for key in before_texts.keys() - by_key.keys():
+        report.add("inventory_complete", f"label without a record: {before_texts[key]!r}", key)
+    for key in by_key.keys() - before_texts.keys():
+        report.add("inventory_complete", "record for a label that is not in the drawing", key)
+    for key, record in by_key.items():
+        if key not in before_texts or key not in after_texts:
+            continue
+        was, now = before_texts[key], after_texts[key]
+        if record.original != was:
+            report.add("inventory_complete",
+                       f"record says the original was {record.original!r}, the drawing had {was!r}", key)
+        if record.final != now:
+            report.add("inventory_complete",
+                       f"record says the final text is {record.final!r}, the drawing has {now!r}", key)
+        if was != now and (record.action != "translated"
+                           or record.state not in (TRANSLATED, NEEDS_REVIEW)):
+            report.add("inventory_complete",
+                       f"label marked {record.state} ({record.reason}) was changed: {was!r} -> {now!r}", key)
+
+    # -- protected_tokens / placeholders_restored ------------------------------------------
+    for key in before_texts.keys() & after_texts.keys():
+        was, now = before_texts[key], after_texts[key]
+        if was == now or was is None or now is None:
+            continue
+        slot = kinds[key]
+        tokens_before = protected_tokens(slot.visible(was))
+        tokens_after = protected_tokens(slot.visible(now))
+        if tokens_before != tokens_after:
+            report.add("protected_tokens",
+                       f"{_token_diff(tokens_before, tokens_after)} in {was!r} -> {now!r}", key)
+        placeholder = _placeholder_problem(was, now)
+        if placeholder:
+            report.add("placeholders_restored", f"{placeholder}: {now!r}", key)
+
+    # -- geometry_by_handle ----------------------------------------------------------------
+    sig_before, sig_after = before.signatures or {}, after.signatures or {}
+    declared = {record.handle: record.adjustments for record in records if record.adjustments}
+    for handle in sig_before.keys() - sig_after.keys():
+        report.add("geometry_by_handle", f"entity removed ({sig_before[handle][0]})", handle=handle)
+    for handle in sig_after.keys() - sig_before.keys():
+        report.add("geometry_by_handle", f"entity added ({sig_after[handle][0]})", handle=handle)
+    for handle in sig_before.keys() & sig_after.keys():
+        type_before, digest_before, extra_before = sig_before[handle]
+        type_after, digest_after, extra_after = sig_after[handle]
+        if type_before != type_after:
+            report.add("geometry_by_handle", f"entity type changed {type_before} -> {type_after}", handle=handle)
+        elif digest_before != digest_after:
+            report.add("geometry_by_handle",
+                       f"{type_before}: data other than the label text changed", handle=handle)
+        elif extra_before != extra_after:
+            problem = _undeclared_adjustment(extra_before, extra_after, declared.get(handle))
+            if problem:
+                report.add("geometry_by_handle", f"{type_before}: {problem}", handle=handle)
+    if before.block_names != after.block_names:
+        report.add("geometry_by_handle", "the set of blocks changed")
+    if before.unsigned_count or after.unsigned_count:
+        report.warnings.append(
+            f"{max(before.unsigned_count, after.unsigned_count)} entities could not be fingerprinted; "
+            "their geometry was not compared")
+
+    ran = [check for check in CHECKS if check != "saved_file_matches"]
+    # -- saved_file_matches ----------------------------------------------------------------
+    if saved is not None:
+        ran.append("saved_file_matches")
+        saved_texts = saved.texts()
+        for key in after_texts.keys() - saved_texts.keys():
+            report.add("saved_file_matches", f"label missing in the saved file: {after_texts[key]!r}", key)
+        for key in saved_texts.keys() - after_texts.keys():
+            report.add("saved_file_matches", f"label only in the saved file: {saved_texts[key]!r}", key)
+        for key in after_texts.keys() & saved_texts.keys():
+            if after_texts[key] != saved_texts[key]:
+                report.add("saved_file_matches",
+                           f"the saved file has {saved_texts[key]!r}, expected {after_texts[key]!r}", key)
+        if saved.entity_count != after.entity_count:
+            report.add("saved_file_matches",
+                       f"the saved file has {saved.entity_count} entities, expected {after.entity_count}")
+        if saved.block_names != after.block_names:
+            report.add("saved_file_matches", "the saved file has a different set of blocks")
+    return report.to_json(ran)
+
+
+def _undeclared_adjustment(before: tuple, after: tuple, declared: dict | None) -> str | None:
+    """MTEXT char height / width changed: allowed only as the record declares, and only to fit."""
+    names = ("char_height", "width")
+    for name, old, new in zip(names, before, after):
+        if old == new:
+            continue
+        claim = (declared or {}).get(name)
+        if claim is None or list(claim) != [old, new]:
+            return f"{name} changed {old!r} -> {new!r} without the record declaring it"
+        if name == "char_height":
+            if not (old and new and MIN_HEIGHT_RATIO - 1e-9 <= new / old <= 1.0):
+                return f"char_height changed {old!r} -> {new!r}, outside the allowed shrink"
+        elif not (new and new > 0):
+            return f"width changed {old!r} -> {new!r}, not a positive width"
+    return None
+
+
+def rejection_message(validation: dict[str, Any]) -> str:
+    failed = [check["id"] for check in validation.get("checks", []) if not check["passed"]]
+    first = (validation.get("violations") or [{}])[0]
+    where = f" (entity {first['handle']})" if first.get("handle") else ""
+    return (f"Translation rejected by the post-translation checks: "
+            f"{validation.get('violations_total', 0)} violation(s) in {', '.join(failed)}. "
+            f"First: {first.get('detail', '?')}{where}. The drawing was not delivered.")
