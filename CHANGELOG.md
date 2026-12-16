@@ -7,6 +7,21 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- An underlined, overlined or struck-through heading in MTEXT is now translated. It was skipped as if it were a
+  format code and its label was still reported as translated.
+- A non-breaking space in MTEXT is kept instead of being drawn as a stray backslash-tilde.
+- When the translator fails for every label, no output file is written and the manifest says `aborted`; an untranslated
+  drawing used to be left under the requested name with a manifest that said `delivered`.
+- An output path that is the input drawing is refused instead of overwriting the original, and the manifest's input
+  hash is the one the file had before the run.
+- A translation with characters outside the drawing's code page (Polish into an R2000 or R2004 DXF, for example) is no
+  longer rejected by the saved-file check.
+- If the ODA converter cannot write the DWG back, the command line exits 1 and the summary names the DXF it kept instead
+  of a `.dwg` that does not exist.
+- The per-label guard now catches a changed short unit next to a number (`5 in`, `24 V`, `40 Nm`, `3 kN`): that label is
+  kept as it was, with state `failed`.
+- The command line refuses `--target EN` or `PT` without a region (and anything that is not a language code) before
+  reading the drawing, with the same message as the web app.
 - The web app refuses a write request that comes from another web origin (`Origin` of another site) or whose `Host`
   is not `localhost`, `127.0.0.1` or `::1`, with 403; list other names in `ALLOWED_HOSTS` (CORS origins are also
   accepted). Before, any page open in the user's browser could post a drawing and spend the user's DeepL quota.
@@ -53,6 +68,17 @@ All notable changes to this project are documented here. The format follows
   response header is gone too; glossaries come from `GLOSSARY_<SRC>_<TGT>`. The CSP no longer allows Supabase.
 
 ### Changed
+- A label whose inline format moved (a colour or height around one word, a column break) or lost a paragraph break is
+  reported as `needs_review` (`inline_format_moved`) instead of translated.
+- Labels in a non-Latin script are reported as `unsupported` (`unsupported_script`) instead of preserved, and a label the
+  engine guesses is already in the target language is `needs_review` instead of preserved; the guess now also applies to
+  a Spanish target.
+- The validation status is `passed_unverified` (with `unverified_entities`) instead of `passed` when some entities could
+  not be fingerprinted for the geometry check.
+- Before delivery, every object of the saved file (tables, blocks, entities, objects) is compared by handle with the
+  drawing saved unchanged; only label text and the declared MTEXT height and width may differ. The check used to
+  compare geometry in memory only. Runs take about a quarter longer.
+- A label the translator returns unchanged is reported as `needs_review` (`unchanged_by_translator`) instead of translated.
 - The web app imports `cadlingua` as an installed package and no longer edits `sys.path`
   (`backend/app/main.py`, `engine_iface.py`). To run it: `pip install ".[web]"` (README, DEPLOY.md and the
   Dockerfile do that; before, `pip install -r requirements.txt` and starting from the repository was enough).
@@ -151,6 +177,10 @@ All notable changes to this project are documented here. The format follows
   with 75,000 entities: 13.1 s, 6.3 s before).
 
 ### Added
+- The manifest lists proxy objects that are not drawn (OBJECTS section) under `unreadable_objects`, so every proxy the
+  counter reports is named.
+- `cadlingua --require-complete` exits with code 4 when the delivered drawing has failed, unsupported or to-review
+  labels, or the checks could not compare everything.
 - A fifth example, `public_corpus/web/EXA-CIV-SEC-001.dxf` (a civil-engineering typical section, 82 labels, from
   African River Corridors' technical_drawings_for_agents, Apache-2.0, commit c225b86, unmodified), with its
   licence and NOTICE beside it, an entry in `THIRD_PARTY_NOTICES.md`, a row in the README Examples table and its
