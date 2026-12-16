@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- DXF R12 drawings are no longer rejected by the saved-file check (ezdxf's save stamp sits elsewhere in R12, and a file
+  without handles is now compared by position).
+- `--manifest` pointing at the input or the output drawing is refused instead of overwriting that drawing with the manifest.
+- The target language is trimmed and upper-cased before it is checked and used (`--target`, the config file and `TARGET_LANG`),
+  and `ES-419` is accepted.
+- A column break in MTEXT no longer glues the two lines it separates: the translator gets them apart and the break is
+  written back in its place.
 - When the translator fails for every label, the web app answers 502 with «The translator failed for every label; nothing
   was written», instead of the generic 500 (the cause stays in the server log).
 - An underlined, overlined or struck-through heading in MTEXT is now translated. It was skipped as if it were a
@@ -74,7 +81,7 @@ All notable changes to this project are documented here. The format follows
   to `true` and marks the row on the page.
 - The target-language rule exists once, in the engine package, and the web app uses it (before, `backend/app/security.py`
   kept a copy).
-- A label whose inline format moved (a colour or height around one word, a column break) or lost a paragraph break is
+- A label whose inline format moved (a colour or height around one word) or that lost a paragraph or column break is
   reported as `needs_review` (`inline_format_moved`) instead of translated.
 - Labels in a non-Latin script are reported as `unsupported` (`unsupported_script`) instead of preserved, and a label the
   engine guesses is already in the target language is `needs_review` instead of preserved; the guess now also applies to

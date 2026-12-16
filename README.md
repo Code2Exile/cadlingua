@@ -57,11 +57,12 @@ DEEPL_API_KEY=your-key python -m cadlingua.cli ../public_corpus/demo_piece_es.dx
 The CLI prints a JSON summary on stdout (logs go to stderr), so you can pipe it to `jq`: the labels
 counted by state (`labels`), a verdict (`coverage`), the result of the checks run before delivery
 (`validation`) and the path of the per-label manifest it wrote next to the drawing
-(`<output>.manifest.json`, or `--manifest PATH`). See [What you get](#what-you-get). The older
+(`<output>.manifest.json`, or `--manifest PATH`, which is refused if it is the input or the output drawing). See [What you get](#what-you-get). The older
 counters (`translated_count`, `skipped_count`, `failed_count`, `proxy_entity_count`,
 `anonymous_block_text_count`, `gdt_lossy_count`) are still there. The command line refuses, and writes nothing,
 for an output path that is the input drawing (it would overwrite the original) and a target language DeepL would not accept
-(`EN` or `PT` without a region: use `EN-GB`, `EN-US`, `PT-PT` or `PT-BR`).
+(`EN` or `PT` without a region: use `EN-GB`, `EN-US`, `PT-PT` or `PT-BR`). The target is trimmed and upper-cased (` de ` is `DE`)
+and a numeric region such as `ES-419` is accepted; only the shape is checked, so `DE-DE` passes the check and DeepL refuses it.
 
 The web app imports `cadlingua` as an installed package, so the install above is not optional.
 `pip install .` alone gives the engine, its three dependencies and a `cadlingua` command anywhere,
@@ -137,8 +138,8 @@ nothing was translated** (`public_corpus/demo_piece_es.dxf`, six labels):
 |---|---|
 | `translated` | Sent to the translator and written back. |
 | `preserved` | Kept verbatim on purpose; the reason names the rule: a number or size (`dimension_or_number`), a view label or scale, a one-character mark, a code with more digits than letters (`A-02`), a GD&T frame. |
-| `needs_review` | Written or kept, but look at it: a short label kept by a length rule (`NO`, `EJE`, `PLAN`, `Nº 5`), a label kept whole because of a `%%U` escape, text in an anonymous `*U` block or a MULTILEADER (not checked in AutoCAD), a dimension override whose drawn block is not regenerated, a stacked tolerance flattened to `H7/h6`, a safety warning., a label the translator gave back unchanged (`unchanged_by_translator`), a label whose inline format moved (`inline_format_moved`: a colour or height around one word, a column break, a lost paragraph break), a label the engine guesses is already in the target language (`already_in_target_language`). |
-| `unsupported` | Real text the engine cannot write: an AutoCAD table or dimension block, a proxy entity, a multiline attribute, an entity type it does not know., text in a non-Latin script (`unsupported_script`: Cyrillic, Greek, CJK; the classifier only knows Latin). |
+| `needs_review` | Written or kept, but look at it: a short label kept by a length rule (`NO`, `EJE`, `PLAN`, `Nº 5`), a label kept whole because of a `%%U` escape, text in an anonymous `*U` block or a MULTILEADER (not checked in AutoCAD), a dimension override whose drawn block is not regenerated, a stacked tolerance flattened to `H7/h6`, a safety warning, a label the translator gave back unchanged (`unchanged_by_translator`), a label whose inline format moved (`inline_format_moved`: a colour or height around one word, or a paragraph or column break the translator merged), a label the engine guesses is already in the target language (`already_in_target_language`). |
+| `unsupported` | Real text the engine cannot write: an AutoCAD table or dimension block, a proxy entity, a multiline attribute, an entity type it does not know, text in a non-Latin script (`unsupported_script`: Cyrillic, Greek, CJK; the classifier only knows Latin). |
 | `failed` | The translator raised an error, or its answer was empty, kept a protection tag or changed a number, code, unit or tolerance. The label stays as it was. |
 
 **A verdict instead of a ratio.** `coverage` is `complete` only when every label has a state and that state
@@ -158,7 +159,7 @@ proxy the counter reports is named.
 | Code | Meaning |
 |---|---|
 | 0 | Delivered. Read the warning on stderr if the verdict is not `complete`. |
-| 1 | An error: no key, a file that cannot be read, a failed conversion, every label failed (`aborted`), an output path that is the input drawing, a target such as `EN` or `PT` without a region. |
+| 1 | An error: no key, a file that cannot be read, a failed conversion, every label failed (`aborted`), an output path or a `--manifest` path that is the input drawing, a target such as `EN` or `PT` without a region. |
 | 2 | The input file does not exist. |
 | 3 | A check before delivery failed (`rejected`). |
 | 4 | `--require-complete` was given and the drawing was delivered but is not settled: its verdict is not `complete` or `no_labels`, or the checks could not compare everything (`passed_unverified`). |
@@ -302,7 +303,6 @@ terminology and `glossary_active` is `false` in the summary.
 
 - The rule «this label is already in the target language» knows only English and Spanish word lists: for any other pair it guesses nothing and sends the label to DeepL.
 - In a DXF older than R2007 a character outside its code page (a Polish letter in an R2000 or R2004 file) is saved as `\U+XXXX`, which CAD programs read as the character, but a plain-text search of the file will not find.
-- A column break `\N` in an MTEXT joins the two words around it without a space in the text sent to the translator (`ALTA\NTENSION` is read as `ALTATENSION`).
 - The list of short units the guard protects next to a number (`5 in`, `24 V`, `40 Nm`) is closed: a unit that is not in it is not protected by that guard.
 - **DXF only** in the web app; the CLI opens DWG only if you install the ODA File Converter yourself (see [DWG files](#dwg-files); non-commercial use unless you are an ODA member).
 - Text inside anonymous `*U` blocks is translated. Text in AutoCAD tables (`*T`) and in dimension blocks (`*D`) is **counted, not translated**: those blocks are only a drawing cache that AutoCAD rebuilds from the table cells and the dimension text, which the library cannot edit reliably. The report shows how many labels this leaves.
