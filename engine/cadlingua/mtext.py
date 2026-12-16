@@ -10,6 +10,10 @@ import re
 STACK_RX = re.compile(r"\\S[^;]*[\^/#][^;]*;")
 
 
+# Inline codes that are complete in two characters (every other alphabetic code ends at a ";").
+_TWO_CHARACTER_CODES = frozenset("LlOoKkNX")
+
+
 def tokenize_mtext(mtext: str) -> list[dict]:
     """Split raw MTEXT content into tokens: {"raw": <as stored>, "visible": <what is read>}."""
     tokens = []
@@ -42,6 +46,14 @@ def tokenize_mtext(mtext: str) -> list[dict]:
                 # for the degree sign). It is text, not a format code.
                 tokens.append({"raw": mtext[i:i + 7], "visible": chr(int(mtext[i + 3:i + 7], 16))})
                 i += 7
+                continue
+            if code in _TWO_CHARACTER_CODES:
+                # Underline (L l), overline (O o), strike-through (K k), column break (N) and
+                # dimension wrap (X) are two characters with no ";" after them. Looking for a
+                # ";" swallowed the text that follows, a whole underlined heading, as if it
+                # were part of the code: it was never sent to the translator.
+                tokens.append({"raw": mtext[i:i + 2], "visible": ""})
+                i += 2
                 continue
             if code.isalpha():
                 end = mtext.find(";", i + 2)
