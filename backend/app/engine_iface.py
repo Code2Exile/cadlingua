@@ -16,7 +16,8 @@ from typing import Protocol, runtime_checkable
 class TranslatorEngine(Protocol):
     """Per-call, STATELESS. No mutation of shared config between calls.
 
-    Returns a counters dict: {"translated_count", "skipped_count", "failed_count"}.
+    Returns a counters dict: {"translated_count", "skipped_count", "failed_count"}, plus,
+    from the real engine, the gap counters and "manifest" (one record per label).
     """
     mock_mode: bool
 
@@ -110,7 +111,15 @@ class RealEngineAdapter:
         translator = self._cls(cfg)
         if self.demo:
             translator.translator = self._demo_cls()
-        translator.translate_document(in_path, out_path)
+            cfg["demo"] = True
+        from cadlingua.postconditions import DeliveryRejected
+        try:
+            translator.translate_document(in_path, out_path)
+        except DeliveryRejected as exc:
+            # A post-translation check failed (a number, a code or the geometry changed, or a
+            # label is unaccounted for): nothing is delivered, and the client is told why.
+            from fastapi import HTTPException
+            raise HTTPException(422, str(exc)) from exc
         counters = {
             "translated_count": translator.translated_count,
             "skipped_count": translator.skipped_count,
@@ -120,6 +129,7 @@ class RealEngineAdapter:
         # proxy entities, lossy GD&T stacks), from the same walk it translated from, so the
         # response never reports "no risk" for a drawing that has silent gaps.
         counters.update(getattr(translator, "gap_counters", None) or {})
+        counters["manifest"] = getattr(translator, "manifest", None)
         return counters
 
 
@@ -142,6 +152,60 @@ def build_engine(settings) -> TranslatorEngine:
     if problem:
         raise RuntimeError(problem)
     return adapter
+
+
+_LEGACY_HEADERS = (
+    ("X-Translated-Count", "translated_count"),
+    ("X-Skipped-Count", "skipped_count"),
+    ("X-Failed-Count", "failed_count"),
+    ("X-Proxy-Entity-Count", "proxy_entity_count"),
+    ("X-Anon-Block-Count", "anonymous_block_text_count"),
+    ("X-Gdt-Lossy-Count", "gdt_lossy_count"),
+)
+_STATE_HEADERS = (
+    ("X-Labels-Total", "total"),
+    ("X-Labels-Translated", "translated"),
+    ("X-Labels-Preserved", "preserved"),
+    ("X-Labels-Failed", "failed"),
+    ("X-Labels-Unsupported", "unsupported"),
+    ("X-Labels-Needs-Review", "needs_review"),
+)
+
+
+def report_headers(counters: dict) -> dict[str, str]:
+    """Report headers of /api/translate: label counts by state and a verdict, never a percentage.
+
+    X-Labels-* come from the per-label manifest. X-Coverage is `complete` only when every label
+    is translated or preserved on purpose; without a manifest (the mock engine) it is `unknown`.
+    The older counters stay because the upload page and existing clients read them.
+    """
+    headers = {name: str(int(counters.get(key, 0) or 0)) for name, key in _LEGACY_HEADERS}
+    manifest = counters.get("manifest")
+    legacy_risk = any(int(counters.get(key, 0) or 0) for _, key in _LEGACY_HEADERS[2:])
+    if manifest:
+        counts = manifest["counts"]
+        headers.update({name: str(counts.get(key, 0)) for name, key in _STATE_HEADERS})
+        headers["X-Coverage"] = manifest["coverage"]
+        headers["X-Validation"] = (manifest.get("validation") or {}).get("status", "not_run")
+        attention = manifest["coverage"] not in ("complete", "no_labels")
+    else:
+        headers["X-Coverage"] = "unknown"
+        headers["X-Validation"] = "not_run"
+        attention = False
+    headers["X-Any-Silent-Risk"] = "true" if (legacy_risk or attention) else "false"
+    return headers
+
+
+def manifest_bundle(out_path: Path, manifest: dict | None, stem: str) -> Path:
+    """ZIP with the translated drawing and its manifest, for `POST /api/translate?manifest=zip`."""
+    import json
+    import zipfile
+    bundle = Path(out_path).with_suffix(".zip")
+    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.write(out_path, f"{stem}.dxf")
+        archive.writestr(f"{stem}.dxf.manifest.json",
+                         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    return bundle
 
 
 def capability_summary(engine: TranslatorEngine) -> dict:

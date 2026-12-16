@@ -57,6 +57,23 @@ All notable changes to this project are documented here. The format follows
   tolerance is no longer written: that label stays as it was with state `failed` and the reason,
   and the rest of the drawing is delivered. Not measured with a real DeepL key: how often its
   answers trip this guard.
+- The report is label counts by state and a verdict, not a ratio. CLI summary: `labels`
+  (`translated`, `preserved`, `failed`, `unsupported`, `needs_review`, `total`), `coverage`,
+  `validation`, `delivery` and `manifest`. Response headers: `X-Labels-Total`, `X-Labels-Translated`,
+  `X-Labels-Preserved`, `X-Labels-Failed`, `X-Labels-Unsupported`, `X-Labels-Needs-Review`,
+  `X-Coverage`, `X-Validation`; the upload page shows them. `X-Any-Silent-Risk` is also true when
+  coverage is not `complete`. The older counters and headers are still sent.
+- The CLI writes the manifest to `<output>.manifest.json` (or `--manifest PATH`), also when the
+  drawing is rejected. It exits with code 3 on a rejected drawing and prints a `WARNING` line on
+  stderr when a delivered drawing has failed, unsupported or to-review labels (exit code 0).
+  `*.manifest.json` is git-ignored: a manifest quotes every label of a drawing.
+- `POST /api/translate?manifest=zip` returns the drawing and its manifest in one ZIP; a rejected
+  drawing is a 422 with the reason and no file.
+- MTEXT: `\U+00B0` and the like (a character written as its code point, as AutoCAD does for the
+  degree sign) is read as that character instead of being dropped as a format code, so `27°`
+  in a dimension block is a number and not text.
+- The translation checks about double the run time (measured in demo mode on a synthetic drawing
+  with 75,000 entities: 13.1 s, 6.3 s before).
 
 ### Added
 - `public_corpus/web/`: four AutoCAD drawings (CC0, from omd-test-drawings) with `.dxf` and `.dwg`, provenance in
@@ -73,8 +90,16 @@ All notable changes to this project are documented here. The format follows
 - `engine/tests/test_postconditions.py`: 17 clean drawings pass the five checks; a translator that
   changes a number costs one label; a translator that touches a dimension it was not given, moves
   a line, or a save that writes something else, gets the delivery rejected.
+- `public_corpus/expected_manifests/` with `engine/tests/test_corpus_manifests.py`: the 11 corpus
+  drawings (95 labels) are compared label by label with their expected manifest
+  (`--update` regenerates them after an intended change).
+- `engine/tests/test_manifest_cli.py`: default and explicit manifest path, summary by state,
+  warning on stderr, exit code 3 with no output file on a rejected drawing.
+- `backend/tests/test_demo_engine.py`: `X-Labels-*` headers, the manifest ZIP and the 422 on a
+  rejected drawing. `backend/tests/test_telemetry_api.py` fails if a completeness ratio comes back.
 
 ### Removed
+- The `X-Completeness` header and the copy of its formula in `backend/app/main.py`.
 - `telemetry.completeness()` and `telemetry.build_telemetry()`: the ratio left out everything that
   was skipped and read 1.0 for a drawing with nothing to translate, and nothing called
   `build_telemetry`. Their tests now check the verdict that replaces the ratio

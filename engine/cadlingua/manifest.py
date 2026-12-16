@@ -34,7 +34,7 @@ STATES = (TRANSLATED, PRESERVED, FAILED, UNSUPPORTED, NEEDS_REVIEW)
 REVIEW_WHEN_KEPT = frozenset({
     "two_letter_label",        # NO, SI, UP: may be a word
     "short_uppercase_word",    # EJE, TAPA, PUMP: 3-4 capitals are kept as if they were codes
-    "short_or_numeric_label",  # fewer than 3 letters, or more digits than letters
+    "short_label",             # Nº 5, S/N: fewer than 3 letters and not mostly digits
     "cad_escape_with_text",    # %%U TITLE: the whole label is kept because of the escape
 })
 

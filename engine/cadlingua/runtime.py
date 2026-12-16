@@ -9,6 +9,8 @@ from typing import Any
 
 from .engines.deepl_glossary_manager import DeepLGlossaryManager
 from .engines.dxf_translator import DWGDXFTranslator
+from .manifest import default_manifest_path, summary_of, write_manifest
+from .postconditions import DeliveryRejected
 
 
 APP_NAME = "CADLINGUA"
@@ -189,18 +191,37 @@ def output_path_for(input_path: str | Path, output_dir: str | Path | None, targe
     return directory / f"{source.stem}_{target_lang.upper()}{source.suffix.lower()}"
 
 
-def translate_file(input_path: str | Path, output_path: str | Path, config: dict[str, Any]) -> dict[str, Any]:
+def translate_file(input_path: str | Path, output_path: str | Path, config: dict[str, Any],
+                   manifest_path: str | Path | None = None) -> dict[str, Any]:
+    """Translate one drawing and write its per-label manifest next to it.
+
+    The manifest goes to `manifest_path`, or to `<output>.manifest.json`. It is written whenever
+    the engine got as far as building one: also when the post-translation checks reject the
+    drawing (summary `ok` false, `delivery` "rejected", no file under the requested name) and
+    when the engine aborts afterwards (the exception is re-raised).
+    """
     translator = DWGDXFTranslator(config)
     if config.get("demo"):
         from .demo import DemoTranslator
         translator.translator = DemoTranslator()
-    result = translator.translate_document(input_path, output_path)
+    target = Path(manifest_path) if manifest_path else default_manifest_path(output_path)
+    error = None
+    result = None
+    try:
+        result = translator.translate_document(input_path, output_path)
+    except DeliveryRejected as exc:
+        error = str(exc)
+    except Exception:
+        if getattr(translator, "manifest", None):
+            write_manifest(target, translator.manifest)
+        raise
+    manifest = getattr(translator, "manifest", None)
     # Same walk the engine translated from (for a .dwg, the DXF the ODA converter made).
     gaps = dict(getattr(translator, "gap_counters", None) or {})
-    return {
-        "ok": bool(result),
+    summary = {
+        "ok": bool(result) and error is None,
         "input": str(input_path),
-        "output": str(output_path),
+        "output": str(output_path) if error is None else None,
         "translated_count": translator.translated_count,
         "skipped_count": translator.skipped_count,
         # Trust telemetry: failed_count was DISCARDED here previously — a file
@@ -212,3 +233,11 @@ def translate_file(input_path: str | Path, output_path: str | Path, config: dict
         "demo": bool(config.get("demo")),
         **gaps,
     }
+    if manifest:
+        # What happened to every label, by state; a verdict instead of a percentage.
+        summary.update(summary_of(manifest))
+        summary["manifest"] = str(write_manifest(target, manifest))
+    if error is not None:
+        summary["error"] = error
+        summary["rejected_output"] = (manifest or {}).get("rejected_output")
+    return summary

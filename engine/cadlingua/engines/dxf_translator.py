@@ -953,7 +953,9 @@ class DWGDXFTranslator:
         digit_count = sum(1 for char in normalized if char.isdigit())
         if alpha_count >= 3 and not (digit_count > alpha_count and alpha_count < 5):
             return True, "translatable"
-        return False, "short_or_numeric_label"
+        if digit_count > alpha_count:
+            return False, "mostly_digits"      # A-02, REF 12345: reads as a code
+        return False, "short_label"            # Nº 5, S/N: one or two letters, may be a word
 
     def _translation_kwargs(self, text):
         config = getattr(self, "config", {}) or {}

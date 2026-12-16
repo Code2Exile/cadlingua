@@ -39,20 +39,8 @@ from app import quota
 from app import billing
 from app import security
 
-# Telemetry surface: import the CANONICAL engine telemetry
-# (pure, ezdxf-only, no key) instead of duplicating the completeness formula.
-# Path-guarded until the engine is vendored as a package ;
-# the doc-scan fields (proxy/anon/gdt) arrive when the real engine returns them.
-import sys as _sys
-try:
-    _ENGINE_DIR = Path(__file__).resolve().parents[2] / "engine"
-    if str(_ENGINE_DIR) not in _sys.path:
-        _sys.path.insert(0, str(_ENGINE_DIR))
-    from cadlingua.telemetry import completeness as _completeness
-except Exception:  # pragma: no cover - engine not importable yet
-    def _completeness(t: int, f: int, p: int, a: int) -> float:
-        d = t + f + p + a
-        return round(t / d, 4) if d > 0 else 1.0
+# Report surface of /api/translate: label counts by state and a verdict, from the manifest.
+from app.engine_iface import manifest_bundle, report_headers
 
 APP_VERSION = "0.1.0"
 
@@ -334,31 +322,22 @@ async def translate(
         shutil.rmtree(tmpdir, ignore_errors=True)
 
     safe_stem = Path(file.filename or "drawing").stem.replace("/", "_").replace("\\", "_")
-    # Telemetry surface: thread the trust counters out to the UI.
-    # The mock engine returns translated/skipped/failed only; RealEngineAdapter also
-    # returns the doc-scan fields (proxy/anon/gdt) from telemetry.scan_doc.
-    _translated = int(counters.get("translated_count", 0))
-    _skipped = int(counters.get("skipped_count", 0))
-    _failed = int(counters.get("failed_count", 0))
-    _proxy = int(counters.get("proxy_entity_count", 0))
-    _anon = int(counters.get("anonymous_block_text_count", 0))
-    _gdt = int(counters.get("gdt_lossy_count", 0))
-    _silent = bool(_failed or _proxy or _anon or _gdt)
+    # Report surface: label counts by state (X-Labels-*), a verdict (X-Coverage) and the result
+    # of the checks run before delivery (X-Validation). No percentage. See report_headers.
     headers = {
-        "X-Translated-Count": str(_translated),
-        "X-Skipped-Count": str(_skipped),
-        "X-Failed-Count": str(_failed),
-        "X-Proxy-Entity-Count": str(_proxy),
-        "X-Anon-Block-Count": str(_anon),
-        "X-Gdt-Lossy-Count": str(_gdt),
-        "X-Completeness": str(_completeness(_translated, _failed, _proxy, _anon)),
-        "X-Any-Silent-Risk": "true" if _silent else "false",
+        **report_headers(counters),
         "X-Target-Lang": effective_target,
         "X-Duration-Ms": str(dur_ms),
         "X-Glossary-Id": str(user.glossary_id),   # proves per-call routing 
     }
     if getattr(engine, "mock_mode", False):
         headers["X-Mock-Translation"] = "true"
+    if request.query_params.get("manifest") == "zip":
+        # The drawing plus its per-label manifest (one record per label) in one download.
+        bundle = manifest_bundle(out_path, counters.get("manifest"), f"{safe_stem}_{effective_target}")
+        return FileResponse(str(bundle), filename=f"{safe_stem}_{effective_target}.zip",
+                            media_type="application/zip",
+                            background=BackgroundTask(_cleanup), headers=headers)
     return FileResponse(str(out_path), filename=f"{safe_stem}_{effective_target}.dxf",
                         media_type="application/octet-stream",
                         background=BackgroundTask(_cleanup), headers=headers)

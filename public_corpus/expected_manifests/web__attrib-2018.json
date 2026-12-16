@@ -1,0 +1,103 @@
+{
+  "drawing": "web/attrib-2018.dxf",
+  "input_sha256": "237c06ba4f37789d077fe2e5e0fdef56233e7bad1847b0fbac461a30e3e96e4b",
+  "source_lang": "EN",
+  "target_lang": "DE",
+  "translator": "demo (labels marked, nothing translated)",
+  "delivery": "delivered",
+  "coverage": "needs_review",
+  "counts": {
+    "translated": 1,
+    "preserved": 2,
+    "failed": 0,
+    "unsupported": 0,
+    "needs_review": 1,
+    "total": 4
+  },
+  "reasons": {
+    "needs_review": {
+      "short_uppercase_word": 1
+    },
+    "preserved": {
+      "mostly_digits": 2
+    },
+    "translated": {
+      "translated": 1
+    }
+  },
+  "safety_labels": 0,
+  "unreadable_entities": 0,
+  "entities_scanned": 6,
+  "empty_text_entities": 0,
+  "dimensions_without_override": 0,
+  "validation": {
+    "status": "passed",
+    "checks": {
+      "inventory_complete": true,
+      "protected_tokens": true,
+      "placeholders_restored": true,
+      "geometry_by_handle": true,
+      "saved_file_matches": true
+    }
+  },
+  "legacy_counters": {
+    "translated_count": 1,
+    "skipped_count": 3,
+    "failed_count": 0,
+    "proxy_entity_count": 0,
+    "anonymous_block_text_count": 0,
+    "gdt_lossy_count": 0
+  },
+  "labels": [
+    {
+      "handle": "2E6",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "ATTRIB",
+      "field": "text",
+      "state": "preserved",
+      "reason": "mostly_digits",
+      "original": "A-02",
+      "final": "A-02",
+      "changed": false,
+      "owner_handle": "2E4"
+    },
+    {
+      "handle": "2E7",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "ATTRIB",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "HOUSE",
+      "final": "[DE] HOUSE",
+      "changed": true,
+      "owner_handle": "2E4"
+    },
+    {
+      "handle": "2DD",
+      "container": "block:TB",
+      "container_kind": "block",
+      "entity_type": "ATTDEF",
+      "field": "text",
+      "state": "preserved",
+      "reason": "mostly_digits",
+      "original": "A-01",
+      "final": "A-01",
+      "changed": false
+    },
+    {
+      "handle": "2DE",
+      "container": "block:TB",
+      "container_kind": "block",
+      "entity_type": "ATTDEF",
+      "field": "text",
+      "state": "needs_review",
+      "reason": "short_uppercase_word",
+      "original": "PLAN",
+      "final": "PLAN",
+      "changed": false
+    }
+  ]
+}

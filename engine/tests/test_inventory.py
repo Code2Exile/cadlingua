@@ -48,8 +48,9 @@ def build_everything(path: Path) -> None:
     doc = ezdxf.new("R2018", setup=True)
     msp = doc.modelspace()
     for i, text in enumerate(["BOMBA DE AGUA", "Ø12", "NO", "EJE", "Nº 5", "%%UTITULO PRINCIPAL",
-                              "PELIGRO ALTA TENSION"]):
+                              "PELIGRO ALTA TENSION", "A-02"]):
         msp.add_text(text).set_placement((0, 10 * i))
+    msp.add_mtext("GIRO 27\\U+00B0", dxfattribs={"char_height": 2.5, "insert": (50, 20)})
     msp.add_mtext("AJUSTE \\SH7^h6; mm", dxfattribs={"char_height": 2.5, "insert": (50, 0)})
     doc.layout("Layout1").add_text("LISTA DE MATERIALES").set_placement((5, 5))
 
@@ -96,7 +97,9 @@ EVERYTHING = {
     ("TEXT", "Ø12"): ("layout:Model", "preserved", "dimension_or_number", "Ø12"),
     ("TEXT", "NO"): ("layout:Model", "needs_review", "two_letter_label", "NO"),
     ("TEXT", "EJE"): ("layout:Model", "needs_review", "short_uppercase_word", "EJE"),
-    ("TEXT", "Nº 5"): ("layout:Model", "needs_review", "short_or_numeric_label", "Nº 5"),
+    ("TEXT", "Nº 5"): ("layout:Model", "needs_review", "short_label", "Nº 5"),
+    ("TEXT", "A-02"): ("layout:Model", "preserved", "mostly_digits", "A-02"),
+    ("MTEXT", "GIRO 27\\U+00B0"): ("layout:Model", "translated", "translated", "[DE] GIRO 27°"),
     ("TEXT", "%%UTITULO PRINCIPAL"): ("layout:Model", "needs_review", "cad_escape_with_text",
                                       "%%UTITULO PRINCIPAL"),
     ("TEXT", "PELIGRO ALTA TENSION"): ("layout:Model", "needs_review", "safety_text",

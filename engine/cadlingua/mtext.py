@@ -37,6 +37,12 @@ def tokenize_mtext(mtext: str) -> list[dict]:
                     tokens.append({"raw": raw, "visible": visible})
                     i = end + 1
                     continue
+            if code == "U" and mtext[i + 2:i + 3] == "+" and _is_hex4(mtext[i + 3:i + 7]):
+                # A character written as its code point, backslash U+00B0 (AutoCAD does this
+                # for the degree sign). It is text, not a format code.
+                tokens.append({"raw": mtext[i:i + 7], "visible": chr(int(mtext[i + 3:i + 7], 16))})
+                i += 7
+                continue
             if code.isalpha():
                 end = mtext.find(";", i + 2)
                 if end != -1:
@@ -53,6 +59,10 @@ def tokenize_mtext(mtext: str) -> list[dict]:
             tokens.append({"raw": char, "visible": char})
         i += 1
     return tokens
+
+
+def _is_hex4(chunk: str) -> bool:
+    return len(chunk) == 4 and all(ch in "0123456789abcdefABCDEF" for ch in chunk)
 
 
 def mtext_plain(mtext: str | None) -> str:

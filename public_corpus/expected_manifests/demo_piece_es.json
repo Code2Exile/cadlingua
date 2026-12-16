@@ -1,0 +1,132 @@
+{
+  "drawing": "demo_piece_es.dxf",
+  "input_sha256": "064c462eda4f21de2b1e77b2478d290e1810c266d794451e6840529edcdc9af2",
+  "source_lang": "ES",
+  "target_lang": "DE",
+  "translator": "demo (labels marked, nothing translated)",
+  "delivery": "delivered",
+  "coverage": "needs_review",
+  "counts": {
+    "translated": 1,
+    "preserved": 4,
+    "failed": 0,
+    "unsupported": 0,
+    "needs_review": 1,
+    "total": 6
+  },
+  "reasons": {
+    "needs_review": {
+      "stacked_tolerance_flattened": 1
+    },
+    "preserved": {
+      "dimension_or_number": 2,
+      "view_label_or_scale": 2
+    },
+    "translated": {
+      "translated": 1
+    }
+  },
+  "safety_labels": 0,
+  "unreadable_entities": 0,
+  "entities_scanned": 9,
+  "empty_text_entities": 0,
+  "dimensions_without_override": 0,
+  "validation": {
+    "status": "passed",
+    "checks": {
+      "inventory_complete": true,
+      "protected_tokens": true,
+      "placeholders_restored": true,
+      "geometry_by_handle": true,
+      "saved_file_matches": true
+    }
+  },
+  "legacy_counters": {
+    "translated_count": 2,
+    "skipped_count": 4,
+    "failed_count": 0,
+    "proxy_entity_count": 0,
+    "anonymous_block_text_count": 0,
+    "gdt_lossy_count": 1
+  },
+  "labels": [
+    {
+      "handle": "8A",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "CHAPA DE ACERO",
+      "final": "[DE] CHAPA DE ACERO",
+      "changed": true
+    },
+    {
+      "handle": "8B",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "view_label_or_scale",
+      "original": "DETALLE A",
+      "final": "DETALLE A",
+      "changed": false
+    },
+    {
+      "handle": "8C",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "Ø12",
+      "final": "Ø12",
+      "changed": false
+    },
+    {
+      "handle": "8D",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "R5",
+      "final": "R5",
+      "changed": false
+    },
+    {
+      "handle": "8E",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "view_label_or_scale",
+      "original": "ESC. 1:50",
+      "final": "ESC. 1:50",
+      "changed": false
+    },
+    {
+      "handle": "8F",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "needs_review",
+      "reason": "stacked_tolerance_flattened",
+      "original": "AJUSTE \\SH7^h6; mm",
+      "final": "[DE] AJUSTE H7/h6 mm",
+      "changed": true,
+      "adjustments": {
+        "char_height": [
+          2.5,
+          2.1650635094610964
+        ]
+      }
+    }
+  ]
+}

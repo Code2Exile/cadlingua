@@ -1,0 +1,144 @@
+{
+  "drawing": "web/omd-plan-2018.dxf",
+  "input_sha256": "9f73dcd81b0db3bff413e453b3e46b523dc1eaa64006e9dee4c39fb8ee9ee939",
+  "source_lang": "EN",
+  "target_lang": "DE",
+  "translator": "demo (labels marked, nothing translated)",
+  "delivery": "delivered",
+  "coverage": "complete",
+  "counts": {
+    "translated": 0,
+    "preserved": 8,
+    "failed": 0,
+    "unsupported": 0,
+    "needs_review": 0,
+    "total": 8
+  },
+  "reasons": {
+    "preserved": {
+      "dimension_or_number": 7,
+      "no_letters": 1
+    }
+  },
+  "safety_labels": 0,
+  "unreadable_entities": 0,
+  "entities_scanned": 81,
+  "empty_text_entities": 0,
+  "dimensions_without_override": 8,
+  "validation": {
+    "status": "passed",
+    "checks": {
+      "inventory_complete": true,
+      "protected_tokens": true,
+      "placeholders_restored": true,
+      "geometry_by_handle": true,
+      "saved_file_matches": true
+    }
+  },
+  "legacy_counters": {
+    "translated_count": 0,
+    "skipped_count": 0,
+    "failed_count": 0,
+    "proxy_entity_count": 0,
+    "anonymous_block_text_count": 8,
+    "gdt_lossy_count": 0
+  },
+  "labels": [
+    {
+      "handle": "2EB",
+      "container": "block:*D1",
+      "container_kind": "anonymous_dimension",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "10000",
+      "final": "10000",
+      "changed": false
+    },
+    {
+      "handle": "2F8",
+      "container": "block:*D2",
+      "container_kind": "anonymous_dimension",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "6000",
+      "final": "6000",
+      "changed": false
+    },
+    {
+      "handle": "305",
+      "container": "block:*D3",
+      "container_kind": "anonymous_dimension",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "4000",
+      "final": "4000",
+      "changed": false
+    },
+    {
+      "handle": "312",
+      "container": "block:*D4",
+      "container_kind": "anonymous_dimension",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "3605,55",
+      "final": "3605,55",
+      "changed": false
+    },
+    {
+      "handle": "323",
+      "container": "block:*D5",
+      "container_kind": "anonymous_dimension",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "R1000",
+      "final": "R1000",
+      "changed": false
+    },
+    {
+      "handle": "338",
+      "container": "block:*D6",
+      "container_kind": "anonymous_dimension",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "no_letters",
+      "original": "∅2000",
+      "final": "∅2000",
+      "changed": false
+    },
+    {
+      "handle": "350",
+      "container": "block:*D7",
+      "container_kind": "anonymous_dimension",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "27\\U+00B0",
+      "final": "27\\U+00B0",
+      "changed": false
+    },
+    {
+      "handle": "35C",
+      "container": "block:*D8",
+      "container_kind": "anonymous_dimension",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "6000",
+      "final": "6000",
+      "changed": false
+    }
+  ]
+}

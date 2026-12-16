@@ -1,0 +1,365 @@
+{
+  "drawing": "ezdxf_mit/columns_R2018.dxf",
+  "input_sha256": "0110c42731224a851baca4fd93209a40ebcd19b18d98e75201715d3cd3baa649",
+  "source_lang": "EN",
+  "target_lang": "DE",
+  "translator": "demo (labels marked, nothing translated)",
+  "delivery": "delivered",
+  "coverage": "complete",
+  "counts": {
+    "translated": 25,
+    "preserved": 0,
+    "failed": 0,
+    "unsupported": 0,
+    "needs_review": 0,
+    "total": 25
+  },
+  "reasons": {
+    "translated": {
+      "translated": 25
+    }
+  },
+  "safety_labels": 0,
+  "unreadable_entities": 0,
+  "entities_scanned": 59,
+  "empty_text_entities": 0,
+  "dimensions_without_override": 0,
+  "validation": {
+    "status": "passed",
+    "checks": {
+      "inventory_complete": true,
+      "protected_tokens": true,
+      "placeholders_restored": true,
+      "geometry_by_handle": true,
+      "saved_file_matches": true
+    }
+  },
+  "legacy_counters": {
+    "translated_count": 25,
+    "skipped_count": 0,
+    "failed_count": 0,
+    "proxy_entity_count": 0,
+    "anonymous_block_text_count": 0,
+    "gdt_lossy_count": 0
+  },
+  "labels": [
+    {
+      "handle": "81",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5",
+      "final": "[DE] Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5",
+      "changed": true
+    },
+    {
+      "handle": "82",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "DEFAULT",
+      "final": "[DE] DEFAULT",
+      "changed": true,
+      "adjustments": {
+        "char_height": [
+          3.0,
+          2.2912878474779204
+        ]
+      }
+    },
+    {
+      "handle": "95",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5",
+      "final": "[DE] Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5",
+      "changed": true
+    },
+    {
+      "handle": "9C",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "DYNAMIC COLUMNS WITH MANUAL HEIGHT",
+      "final": "[DE] DYNAMIC COLUMNS WITH MANUAL HEIGHT",
+      "changed": true
+    },
+    {
+      "handle": "A7",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5",
+      "final": "[DE] Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5",
+      "changed": true
+    },
+    {
+      "handle": "A8",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "DYNAMIC COLUMNS WITH AUTO HEIGHT AND LARGER SPACE BETWEEN COLUMNS",
+      "final": "[DE] DYNAMIC COLUMNS WITH AUTO HEIGHT AND LARGER SPACE BETWEEN COLUMNS",
+      "changed": true
+    },
+    {
+      "handle": "B3",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "LongestLineEver1\\PLongestLineEver2",
+      "final": "[DE] LongestLineEver1\\PLongestLineEver2",
+      "changed": true
+    },
+    {
+      "handle": "B4",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "DYNAMIC COLUMNS WITH AUTO HEIGHT AND OVERLAPPING TEXT",
+      "final": "[DE] DYNAMIC COLUMNS WITH AUTO HEIGHT AND OVERLAPPING TEXT",
+      "changed": true
+    },
+    {
+      "handle": "C9",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "NO COLUMNS",
+      "final": "[DE] NO COLUMNS",
+      "changed": true,
+      "adjustments": {
+        "char_height": [
+          3.0,
+          2.449489742783178
+        ]
+      }
+    },
+    {
+      "handle": "D2",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5",
+      "final": "[DE] Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5",
+      "changed": true
+    },
+    {
+      "handle": "DE",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5\\PLine 6\\PLine 7\\PLine 8\\PLine 9",
+      "final": "[DE] Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5\\PLine 6\\PLine 7\\PLine 8\\PLine 9",
+      "changed": true
+    },
+    {
+      "handle": "DF",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "DYNAMIC COLUMNS WITH AUTO HEIGHT",
+      "final": "[DE] DYNAMIC COLUMNS WITH AUTO HEIGHT",
+      "changed": true
+    },
+    {
+      "handle": "FA",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\PLine 3\\PLine 4",
+      "final": "[DE] Line 1\\PLine 2\\PLine 3\\PLine 4",
+      "changed": true
+    },
+    {
+      "handle": "FB",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "STATIC COLUMNS\\P(3 COLUMNS)",
+      "final": "[DE] STATIC COLUMNS\\P(3 COLUMNS)",
+      "changed": true
+    },
+    {
+      "handle": "115",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5\\PLine 6",
+      "final": "[DE] Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5\\PLine 6",
+      "changed": true
+    },
+    {
+      "handle": "123",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "DYNAMIC COLUMNS WITH AUTO HEIGHT AND DIFFERENT COLUMN HEIGHTS",
+      "final": "[DE] DYNAMIC COLUMNS WITH AUTO HEIGHT AND DIFFERENT COLUMN HEIGHTS",
+      "changed": true
+    },
+    {
+      "handle": "137",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\NLine 2\\PLine 3\\PLine 4",
+      "final": "[DE] Line 1Line 2\\N\\PLine 3\\PLine 4",
+      "changed": true
+    },
+    {
+      "handle": "138",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "STATIC COLUMNS\\P(3 COLUMNS) with column breaks",
+      "final": "[DE] STATIC COLUMNS\\P(3 COLUMNS) with column breaks",
+      "changed": true
+    },
+    {
+      "handle": "144",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\N\\PLine 3\\PLine 4",
+      "final": "[DE] Line 1\\PLine 2\\N\\PLine 3\\PLine 4",
+      "changed": true
+    },
+    {
+      "handle": "150",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\N\\N\\N\\PLine 3\\N\\PLine 4",
+      "final": "[DE] Line 1\\PLine 2\\N\\N\\N\\PLine 3\\N\\PLine 4",
+      "changed": true
+    },
+    {
+      "handle": "165",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\NLine 3\\PLine 4\\PLine 5\\NLine 6",
+      "final": "[DE] Line 1\\PLine 2Line 3\\N\\PLine 4\\PLine 5Line 6\\N",
+      "changed": true
+    },
+    {
+      "handle": "169",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "DYNAMIC COLUMNS WITH AUTO HEIGHT AND DIFFERENT COLUMN HEIGHTS with column breaks",
+      "final": "[DE] DYNAMIC COLUMNS WITH AUTO HEIGHT AND DIFFERENT COLUMN HEIGHTS with column breaks",
+      "changed": true
+    },
+    {
+      "handle": "155",
+      "container": "block:A$C3e43ae2e",
+      "container_kind": "block",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5\\PLine 6\\PLine 7\\PLine 8\\PLine 9",
+      "final": "[DE] Line 1\\PLine 2\\PLine 3\\PLine 4\\PLine 5\\PLine 6\\PLine 7\\PLine 8\\PLine 9",
+      "changed": true
+    },
+    {
+      "handle": "156",
+      "container": "block:A$C3e43ae2e",
+      "container_kind": "block",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "DYNAMIC COLUMNS WITH AUTO HEIGHT",
+      "final": "[DE] DYNAMIC COLUMNS WITH AUTO HEIGHT",
+      "changed": true
+    },
+    {
+      "handle": "172",
+      "container": "block:A$Ca0d92ae2",
+      "container_kind": "block",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "abc def ghi klm",
+      "final": "[DE] abc def ghi klm",
+      "changed": true,
+      "adjustments": {
+        "char_height": [
+          3.0,
+          2.598076211353316
+        ]
+      }
+    }
+  ]
+}
