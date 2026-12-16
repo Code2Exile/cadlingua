@@ -145,7 +145,10 @@ def sha256_of(path: str | Path) -> str | None:
 
 def build_manifest(*, records: list[LabelRecord], inventory, input_path, output_path,
                    target_lang: str | None, demo: bool, engine_version: str,
-                   validation: dict | None, delivered: bool) -> dict[str, Any]:
+                   validation: dict | None, delivered: bool,
+                   delivery: str | None = None) -> dict[str, Any]:
+    """`delivery` is "delivered", "rejected" (a check before delivery failed) or "aborted"
+    (the translator failed for every label, so nothing was written)."""
     counts = count_states(records)
     unreadable = sum(1 for record in records if record.original is None)
     return {
@@ -156,7 +159,7 @@ def build_manifest(*, records: list[LabelRecord], inventory, input_path, output_
                    if delivered else None),
         "target_lang": target_lang,
         "demo": bool(demo),
-        "delivery": "delivered" if delivered else "rejected",
+        "delivery": delivery or ("delivered" if delivered else "rejected"),
         "coverage": coverage(counts, unreadable),
         "counts": counts,
         "reasons": count_reasons(records),

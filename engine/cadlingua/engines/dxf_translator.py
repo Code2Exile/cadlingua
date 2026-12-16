@@ -111,6 +111,23 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         self.gap_counters = {key: int(legacy[key]) for key in
                              ("proxy_entity_count", "anonymous_block_text_count", "gdt_lossy_count")}
 
+        # H1: full DeepL outage = abort, BEFORE anything is written. Every label the engine sent
+        # came back as an error, so there is no translation to deliver: no output file, and a
+        # manifest that says so. (If at least one label was translated the partial result ships.)
+        cfg = getattr(self, "config", {}) or {}
+        outage = sum(1 for r in records if r.reason == "translator_error")
+        if outage > 0 and self.translated_count == 0 and not cfg.get("ignore_translation_failures"):
+            self.manifest = build_manifest(
+                records=records, inventory=inventory, input_path=input_file, output_path=output_file,
+                target_lang=cfg.get("target_lang"), demo=bool(cfg.get("demo")),
+                engine_version=ENGINE_VERSION, validation=None, delivered=False, delivery="aborted",
+            )
+            raise RuntimeError(
+                f"Translation failed for all {outage} translatable entities "
+                f"(0 succeeded). Likely DeepL outage or invalid API key. Nothing was written. "
+                f"Override with config['ignore_translation_failures']=True to ship partial output."
+            )
+
         # Postconditions BEFORE delivering. A second walk of the document measures what really
         # changed; the drawing is saved under a temporary name and read back from disk, and only
         # if every check passes does it get the requested name.
@@ -130,7 +147,6 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         else:
             rejected_copy = output_file.with_name(f"{output_file.stem}.rejected{output_file.suffix}")
             os.replace(pending, rejected_copy)
-        cfg = getattr(self, "config", {}) or {}
         self.manifest = build_manifest(
             records=records, inventory=inventory, input_path=input_file, output_path=output_file,
             target_lang=cfg.get("target_lang"), demo=bool(cfg.get("demo")),
@@ -145,15 +161,6 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             f"Translated {self.translated_count} text entities; "
             f"skipped {self.skipped_count}; failed {self.failed_count}"
         )
-        # H1: full DeepL outage = abort. If at least one entity translated we ship the
-        # partial result (drawing resilience) but log a warning. Toggle via config.
-        outage = sum(1 for r in records if r.reason == "translator_error")
-        if outage > 0 and self.translated_count == 0 and not cfg.get("ignore_translation_failures"):
-            raise RuntimeError(
-                f"Translation failed for all {outage} translatable entities "
-                f"(0 succeeded). Likely DeepL outage or invalid API key. "
-                f"Override with config['ignore_translation_failures']=True to ship partial output."
-            )
         if self.failed_count > 0 and self.translated_count > 0:
             logger.warning(
                 f"Partial translation: {self.failed_count} entities failed "
