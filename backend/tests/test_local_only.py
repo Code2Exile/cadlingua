@@ -136,6 +136,60 @@ def test_temporary_folder_is_removed_when_the_upload_cannot_be_written():
     assert _leftovers() == before, "the temporary folder of a failed request was left behind"
 
 
+def test_total_translator_failure_is_a_502_and_leaves_nothing():
+    from cadlingua.demo import DemoTranslator
+
+    class Outage(DemoTranslator):
+        def translate_text(self, text, target_lang="DE", **kwargs):
+            raise RuntimeError("simulated outage, internal detail 4711")
+
+    m, c = _client()
+    before = _leftovers()
+    m.engine._demo_cls = Outage
+    r = c.post("/api/translate", files=FILES, data={"target_lang": "DE"})
+    assert r.status_code == 502, (r.status_code, r.text[:200])
+    error = r.json()["error"]
+    assert "translator failed for every label; nothing was written" in error, error
+    assert "4711" not in r.text, "the cause stays in the log"
+    assert _leftovers() == before
+    # any other RuntimeError of the engine is still the generic 500
+    def boom(self, *args, **kwargs):
+        raise RuntimeError("something else")
+    m.engine._demo_cls = DemoTranslator
+    m.engine._cls = type("Boom", (m.engine._cls,), {"translate_document": boom})
+    assert c.post("/api/translate", files=FILES).status_code == 500
+    assert _leftovers() == before
+
+
+def test_validation_passed_unverified_reaches_the_headers():
+    from app.engine_iface import report_headers
+    manifest = {"counts": {"translated": 2, "preserved": 0, "needs_review": 0, "unsupported": 0, "failed": 0, "total": 2},
+                "coverage": "complete", "validation": {"status": "passed_unverified", "unverified_entities": 3}}
+    headers = report_headers({"manifest": manifest})
+    assert headers["X-Validation"] == "passed_unverified" and headers["X-Unverified-Entities"] == "3", headers
+    assert headers["X-Any-Silent-Risk"] == "true", "unverified geometry must not read as no risk"
+    manifest["validation"] = {"status": "passed", "unverified_entities": 0}
+    headers = report_headers({"manifest": manifest})
+    assert headers["X-Validation"] == "passed" and "X-Unverified-Entities" not in headers
+    js = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "X-Unverified-Entities" in js and 'h === "X-Validation" && v !== "passed"' in js, "the page must show it"
+
+
+def test_the_target_language_rule_is_the_engines_not_a_copy():
+    import cadlingua.runtime as runtime
+    from app import security
+    source = (ROOT / "app" / "security.py").read_text(encoding="utf-8")
+    assert "REGION_REQUIRED" not in source and "A-Z]{2}" not in source, "security.py keeps its own copy of the rule"
+    assert security.target_lang_error("EN") == runtime.target_lang_error("EN")
+    m, c = _client()
+    runtime.REGION_REQUIRED["ZH"] = "ZH-HANS or ZH-HANT"
+    try:
+        r = c.post("/api/translate", files=FILES, data={"target_lang": "zh"})
+        assert r.status_code == 400 and "use ZH-HANS or ZH-HANT" in r.json()["error"], r.text[:150]
+    finally:
+        del runtime.REGION_REQUIRED["ZH"]
+
+
 def test_docs_never_publish_the_port_on_every_interface():
     """The service has no login: every `-p` of a docker command in the docs binds 127.0.0.1."""
     for name in ("DEPLOY.md", "README.md", "SECURITY.md"):
@@ -153,6 +207,9 @@ if __name__ == "__main__":
              test_a_page_from_another_origin_cannot_translate,
              test_listed_hosts_and_cors_origins_are_allowed, test_manifest_in_the_response_has_no_server_path,
              test_temporary_folder_is_removed_when_the_upload_cannot_be_written,
+             test_total_translator_failure_is_a_502_and_leaves_nothing,
+             test_validation_passed_unverified_reaches_the_headers,
+             test_the_target_language_rule_is_the_engines_not_a_copy,
              test_docs_never_publish_the_port_on_every_interface]
     failed = 0
     for fn in tests:

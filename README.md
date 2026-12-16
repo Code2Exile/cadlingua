@@ -202,6 +202,12 @@ X-Labels-Unsupported: 1      the cell "Title": text inside an AutoCAD table, NOT
 X-Coverage: incomplete
 ```
 
+`X-Validation` is `passed_unverified` when some entities could not be compared (then `X-Unverified-Entities` gives the
+count, `X-Any-Silent-Risk` is `true` and the page marks the row). The answers that are not a download: 400 for a target
+that is not a language code (`EN` and `PT` need a region), 403 for a request from another origin or host, 415 for a file that
+is not a DXF, 413 for an upload over the limit, 422 when a check before delivery failed, and 502 when the translator
+failed for every label (nothing is written).
+
 `POST /api/translate?manifest=zip` returns a ZIP with the drawing and its manifest. The older
 headers (`X-Translated-Count`, `X-Skipped-Count`, `X-Failed-Count`, `X-Anon-Block-Count`,
 `X-Gdt-Lossy-Count`, `X-Proxy-Entity-Count`, `X-Any-Silent-Risk`) are still sent; `X-Completeness`

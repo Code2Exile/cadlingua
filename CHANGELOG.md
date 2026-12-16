@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- When the translator fails for every label, the web app answers 502 with «The translator failed for every label; nothing
+  was written», instead of the generic 500 (the cause stays in the server log).
 - An underlined, overlined or struck-through heading in MTEXT is now translated. It was skipped as if it were a
   format code and its label was still reported as translated.
 - A non-breaking space in MTEXT is kept instead of being drawn as a stray backslash-tilde.
@@ -68,6 +70,10 @@ All notable changes to this project are documented here. The format follows
   response header is gone too; glossaries come from `GLOSSARY_<SRC>_<TGT>`. The CSP no longer allows Supabase.
 
 ### Changed
+- `X-Validation` can be `passed_unverified`; the web app then also sends `X-Unverified-Entities`, sets `X-Any-Silent-Risk`
+  to `true` and marks the row on the page.
+- The target-language rule exists once, in the engine package, and the web app uses it (before, `backend/app/security.py`
+  kept a copy).
 - A label whose inline format moved (a colour or height around one word, a column break) or lost a paragraph break is
   reported as `needs_review` (`inline_format_moved`) instead of translated.
 - Labels in a non-Latin script are reported as `unsupported` (`unsupported_script`) instead of preserved, and a label the

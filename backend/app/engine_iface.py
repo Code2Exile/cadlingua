@@ -8,6 +8,7 @@ contract tests run against, and RealEngineAdapter for the DeepL-backed engine.
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -113,6 +114,15 @@ class RealEngineAdapter:
         from cadlingua.postconditions import DeliveryRejected
         try:
             translator.translate_document(in_path, out_path)
+        except RuntimeError as exc:
+            if (getattr(translator, "manifest", None) or {}).get("delivery") != "aborted":
+                raise
+            # The translator failed for every label: the engine wrote nothing. A bad gateway, not an internal error.
+            logging.getLogger(__name__).warning("translator-failed-for-every-label: %s", exc)
+            from fastapi import HTTPException
+            raise HTTPException(
+                502, "The translator failed for every label; nothing was written. "
+                     "Check the DeepL key and that DeepL is reachable.") from exc
         except DeliveryRejected as exc:
             # A post-translation check failed (a number, a code or the geometry changed, or a
             # label is unaccounted for): nothing is delivered, and the client is told why.
@@ -184,8 +194,13 @@ def report_headers(counters: dict) -> dict[str, str]:
         counts = manifest["counts"]
         headers.update({name: str(counts.get(key, 0)) for name, key in _STATE_HEADERS})
         headers["X-Coverage"] = manifest["coverage"]
-        headers["X-Validation"] = (manifest.get("validation") or {}).get("status", "not_run")
+        validation = manifest.get("validation") or {}
+        headers["X-Validation"] = validation.get("status", "not_run")
         attention = manifest["coverage"] not in ("complete", "no_labels")
+        if headers["X-Validation"] == "passed_unverified":
+            # The geometry check could not compare some entities: say how many, and do not report "no risk".
+            headers["X-Unverified-Entities"] = str(int(validation.get("unverified_entities", 0) or 0))
+            attention = True
     else:
         headers["X-Coverage"] = "unknown"
         headers["X-Validation"] = "not_run"

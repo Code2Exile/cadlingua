@@ -18,7 +18,8 @@ var ROWS = [
   ["X-Gdt-Lossy-Count", "GD&T stacks to verify by hand", true],
   ["X-Proxy-Entity-Count", "Proxy entities (text not readable)", true],
   ["X-Coverage", "Coverage"],
-  ["X-Validation", "Checks before delivery"],
+  ["X-Validation", "Checks before delivery (passed_unverified: some entities could not be compared)"],
+  ["X-Unverified-Entities", "Entities the checks could not compare", true],
 ];
 
 $("form").addEventListener("submit", async (ev) => {
@@ -47,7 +48,7 @@ $("form").addEventListener("submit", async (ev) => {
       const v = r.headers.get(h);
       if (v === null) continue;
       const tr = document.createElement("tr");
-      const bad = risky && Number(v) > 0;
+      const bad = (risky && Number(v) > 0) || (h === "X-Validation" && v !== "passed");
       tr.innerHTML = `<td>${label}</td><td class="${bad ? "risk" : ""}">${v}</td>`;
       $("rows").appendChild(tr);
     }

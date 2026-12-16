@@ -37,29 +37,22 @@ def safe_request_id(incoming: str) -> str | None:
     return None
 
 
-# A DeepL target such as DE, FR, EN-GB, PT-BR, ZH-HANS. Nothing else gets near a header, a file name or the engine.
-_RX_TARGET_LANG = re.compile(r"^[A-Z]{2}(-[A-Z]{2,4})?$")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
-# DeepL takes these two only with a region as a target; the bare code is an error at the first call.
-REGION_REQUIRED = {"EN": "EN-GB or EN-US", "PT": "PT-PT or PT-BR"}
-
-
 def target_lang_error(value: str) -> str | None:
-    """None if `value` is a usable target language; else the message to show (the 400 body, the start-up error)."""
-    code = clean_target_lang(value)
-    if code is None:
-        return "target_lang must be a language code such as DE, FR or EN-GB."
-    if code in REGION_REQUIRED:
-        return f"{code} needs a region as a target language: use {REGION_REQUIRED[code]}."
-    return None
+    """None if `value` is a usable target language; else the message to show (the 400 body, the start-up error).
+
+    The rule lives in the engine package (`cadlingua.runtime.target_lang_error`), which the command line uses too:
+    one copy, so the web app and the CLI cannot disagree."""
+    from cadlingua.runtime import target_lang_error as engine_rule
+    return engine_rule(value)
 
 
 def clean_target_lang(value: str) -> str | None:
-    """The upper-cased language code if it has the shape of a DeepL target, else None."""
+    """The upper-cased language code if it is a usable target, else None."""
     code = (value or "").strip().upper()
-    return code if _RX_TARGET_LANG.match(code) else None
+    return code if target_lang_error(code) is None else None
 
 
 def host_of_header(host_header: str) -> str:
