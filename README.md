@@ -110,7 +110,7 @@ attribute `HOUSE` came back as `[DE] HOUSE`. Not tried: other converter versions
 DeepL translation of a DWG. The automated tests use a stand-in script with the same command line.
 Open the translated DWG in your CAD tool and review it before use.
 
-Docker and server deployment: [DEPLOY.md](DEPLOY.md). All settings: [.env.example](.env.example).
+Docker and server deployment: [DEPLOY.md](DEPLOY.md), which lists every setting; [.env.example](.env.example) is a template of the usual ones.
 
 ## What you get
 
@@ -147,8 +147,9 @@ delivered and prints `WARNING: not every label was translated: …` on stderr wh
 **Checks before delivery.** The drawing is saved under a temporary name, read back, and only gets
 the name you asked for if five checks pass: every label has a record and none appeared or vanished;
 numbers, codes, units, tolerances and `<>` are the same in every label before and after; no
-protection tag is left in a text; every entity keeps its handle, its type and all its data except
-the label text; the file on disk holds the text the manifest says. If one fails, the CLI exits with
+protection tag is left in a text; every entity keeps its handle, its type and its geometry
+(compared in memory before saving, with the declared text and fit changes the only differences); the file on disk, read back,
+holds the text the manifest says, the same number of entities and the same blocks. If one fails, the CLI exits with
 code 3, writes nothing under the requested name (the file is kept as `<name>.rejected.dxf`) and the
 manifest lists each violation with the handle of the entity; the web app answers 422 with the reason.
 These checks cost time: on a synthetic drawing with 75,000 entities a run took 13.1 s instead of
@@ -225,7 +226,7 @@ With a DeepL key, drop `ENGINE_DEMO=1` and set `DEEPL_API_KEY`. The `.dwg` files
 
 - Rewrites TEXT, MTEXT, block attributes, leaders and dimension text in a DXF; coordinates are untouched.
 - Keeps dimensions, tolerances, scales and codes verbatim (`Ø12`, `R5`, `1:50`, `H7/h6`).
-- Preserves MTEXT formatting (paragraphs, fonts, heights). Labels that would overflow their box can be shortened with abbreviations you define in a domain pack (none by default).
+- Keeps MTEXT paragraphs and fonts. A translation more than 1.3 times longer than the original makes the MTEXT height shrink, down to 65 % of it, and its width follow the box it sits in; abbreviations you define in a domain pack (none by default) can shorten labels too. Each change is listed per label under `adjustments` in the manifest. The CLI can switch the shrink off (`disable_overflow_shrink` in the config); the web app cannot.
 - Uses DeepL glossaries per language pair and optional per-company *domain packs* (brand names to keep, code formats, abbreviations, short title-block words with a fixed translation): see `engine/domains/example_industrial.json` and, for `PESO` and `Hoja 1 DE 2` in Spanish to German, `public_corpus/domains/titleblock_es_de.json`. The engine itself carries no word of any language: without a pack those two short labels are kept as they are.
 - Reports what happened to every label (translated, preserved, to review, unsupported, failed) in a per-label manifest, and checks before delivery that numbers, codes and geometry did not change: see [What you get](#what-you-get).
 
@@ -266,9 +267,9 @@ terminology and `glossary_active` is `false` in the summary.
 
 - **DXF only** in the web app; the CLI opens DWG only if you install the ODA File Converter yourself (see [DWG files](#dwg-files); non-commercial use unless you are an ODA member).
 - Text inside anonymous `*U` blocks is translated. Text in AutoCAD tables (`*T`) and in dimension blocks (`*D`) is **counted, not translated**: those blocks are only a drawing cache that AutoCAD rebuilds from the table cells and the dimension text, which the library cannot edit reliably. The report shows how many labels this leaves.
-- Behind a proxy or antivirus that re-signs HTTPS, point `REQUESTS_CA_BUNDLE` (or `SSL_CERT_FILE`) to your CA bundle; CADlingua passes it to the DeepL client.
+- Behind a proxy or antivirus that re-signs HTTPS, point `REQUESTS_CA_BUNDLE` (or `SSL_CERT_FILE`) to your CA bundle; CADlingua passes it to the DeepL client. If you reach DeepL through an HTTP proxy, note that the command line clears the proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) by default and the web app does not: pass `--keep-proxy` to keep them.
 - A machine translation of a drawing is an aid, not a replacement: a qualified engineer should review it before manufacturing.
-- CADlingua is a tool you run yourself, for one trusted user: there is no login, account system or billing. Do not expose it to the internet without access control (see [DEPLOY.md](DEPLOY.md)).
+- CADlingua is a tool you run yourself, for one trusted user: there is no login, account system or billing. Do not expose it to the internet without access control (see [DEPLOY.md](DEPLOY.md)); it also answers only `localhost` and `127.0.0.1` unless you list other names in `ALLOWED_HOSTS`.
 
 ## Tests
 

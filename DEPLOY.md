@@ -1,7 +1,7 @@
 # Deploying CADlingua
 
 Three ways to run it, from simplest to a public server. All of them use the same settings
-(environment variables, see [.env.example](.env.example)).
+(environment variables: the table below is the complete list; [.env.example](.env.example) is a template of the usual ones).
 
 | Variable | Meaning |
 |---|---|
@@ -11,6 +11,8 @@ Three ways to run it, from simplest to a public server. All of them use the same
 | `SOURCE_LANG`, `TARGET_LANG` | Default languages (DeepL codes). The page lets the user pick the target. |
 | `GLOSSARY_<SRC>_<TGT>` | DeepL glossary id for one language pair, e.g. `GLOSSARY_ES_DE`, `GLOSSARY_EN_FR`. |
 | `DOMAIN_PACK` | Path to a per-company domain pack JSON (see `engine/domains/example_industrial.json`; `public_corpus/domains/titleblock_es_de.json` for short title-block words). A missing or broken pack stops the start with its path and the cause. |
+| `ALLOWED_HOSTS` | Extra host names the app may be reached by (comma separated). The app only answers write requests that come from `localhost`, `127.0.0.1` or `::1`; behind a reverse proxy or on a LAN, list the name or address people type, e.g. `translate.example.com`. |
+| `CORS_ORIGINS`, `ALLOW_UNSAFE_CORS` | Web origins allowed to call the API from a browser (comma separated); empty by default. `*` is refused unless `ALLOW_UNSAFE_CORS=1`. |
 | `MAX_UPLOAD_MB`, `LOG_LEVEL` | Upload size limit (default 50) and log level. There is no request timeout setting: a translation runs until it ends. |
 
 ## 1. On your own computer
@@ -30,9 +32,13 @@ Open http://127.0.0.1:8000. Check it with `pip install -r requirements-dev.txt` 
 ```bash
 docker build -t cadlingua .
 docker run -d --name cadlingua --restart unless-stopped \
-  -p 8000:8000 --env-file .env cadlingua
+  -p 127.0.0.1:8000:8000 --env-file .env cadlingua
 curl http://127.0.0.1:8000/api/health
 ```
+
+`-p 127.0.0.1:8000:8000` publishes the port on this machine only. `-p 8000:8000` would publish it on every network
+interface, and the service has no login: anyone who reaches it spends your DeepL quota. Leave it on `127.0.0.1`
+unless you put access control in front (see the end of step 3).
 
 The image runs as a non-root user and has a health check on `/api/health`.
 
@@ -62,10 +68,11 @@ translate.example.com {
 }
 ```
 
-Then `sudo systemctl reload caddy`. Point the DNS record of `translate.example.com` at the server first.
+Add `ALLOWED_HOSTS=translate.example.com` to `.env` (the proxy passes that name as `Host`, and the app only answers names it knows), restart the container, then `sudo systemctl reload caddy`. Point the DNS record of `translate.example.com` at the server first.
 
 **Before exposing it to the internet:** the service has *no login*. Anyone who can reach
-the URL can spend your DeepL quota. Restrict access (VPN, IP allow-list, or HTTP basic auth in
+the URL can spend your DeepL quota. The app also refuses write requests from another web origin or under another
+host name (`ALLOWED_HOSTS`), which stops a web page in your own browser, not someone on your network. Restrict access (VPN, IP allow-list, or HTTP basic auth in
 Caddy with `basic_auth`) or keep it on an internal network.
 
 ## Updating

@@ -121,11 +121,23 @@ def test_temporary_folder_is_removed_when_the_upload_cannot_be_written():
     assert _leftovers() == before, "the temporary folder of a failed request was left behind"
 
 
+def test_docs_never_publish_the_port_on_every_interface():
+    """The service has no login: every `-p` of a docker command in the docs binds 127.0.0.1."""
+    for name in ("DEPLOY.md", "README.md", "SECURITY.md"):
+        text = (REPO / name).read_text(encoding="utf-8")
+        tokens = text.split()
+        for i, token in enumerate(tokens[:-1]):
+            if token == "-p":
+                assert tokens[i + 1].startswith("127.0.0.1:"), (name, tokens[i + 1])
+    assert "ALLOWED_HOSTS" in (REPO / "DEPLOY.md").read_text(encoding="utf-8")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_target_lang_has_the_shape_of_a_language_code, test_a_page_from_another_origin_cannot_translate,
              test_listed_hosts_and_cors_origins_are_allowed, test_manifest_in_the_response_has_no_server_path,
-             test_temporary_folder_is_removed_when_the_upload_cannot_be_written]
+             test_temporary_folder_is_removed_when_the_upload_cannot_be_written,
+             test_docs_never_publish_the_port_on_every_interface]
     failed = 0
     for fn in tests:
         try:

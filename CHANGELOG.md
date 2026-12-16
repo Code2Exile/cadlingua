@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- The web app refuses a write request that comes from another web origin (`Origin` of another site) or whose `Host`
+  is not `localhost`, `127.0.0.1` or `::1`, with 403; list other names in `ALLOWED_HOSTS` (CORS origins are also
+  accepted). Before, any page open in the user's browser could post a drawing and spend the user's DeepL quota.
+- `target_lang` must be a language code such as `DE` or `EN-GB`, else 400. A line break in it used to crash the
+  response and leave the drawing in the system temp folder, and `../` ended up in the download name and the ZIP.
+- The manifest the API returns (`?manifest=zip`) no longer holds the server's temporary paths; it names the uploaded
+  file and the download. The request's temporary folder is removed on every path, also when writing the upload fails.
+- The real-DeepL smoke test demanded 30 translations on a drawing with 11 labels, so it could not pass; its threshold
+  is now the 4 labels the engine sends, kept equal to what demo mode measures by an offline test. It no longer prints
+  characters of the key. The chaos test uses a synthetic drawing code.
 - A config file you point at with `--config` or `CADLINGUA_CONFIG` that does not exist (or is not valid JSON, or not a
   JSON object) now stops the run with one `ERROR` line naming the path and where it came from, exit code 1, no
   output file. Before, it was ignored in silence and the built-in defaults applied as if your settings had been read.
@@ -49,8 +59,8 @@ All notable changes to this project are documented here. The format follows
   missing or comes from somewhere else. Without the package the app says `pip install ".[web]"` instead of a
   bare ImportError. A test fails if the backend touches `sys.path` again.
 - The tests run with pytest (`pytest==9.1.1` in `requirements-dev.txt`, configured in
-  `pyproject.toml`). `python run_tests.py` is still the one command: it runs pytest over the 23 test
-  files (99 tests, the same 99 the files ran as scripts) and then four whole-run checks, and
+  `pyproject.toml`). `python run_tests.py` is still the one command: it runs pytest over every test
+  file (110 tests) and then four whole-run checks, and
   prints PASS/FAIL per file. It now needs `pip install -r requirements-dev.txt`; every test file
   still runs on its own with plain `python`. A root `conftest.py` gives each test the same
   offline environment and restores it afterwards, and turns the failed checks that two older
@@ -67,7 +77,7 @@ All notable changes to this project are documented here. The format follows
   counts as language), `classify.py` (translate or keep, source language), `translate_call.py` (the
   call to the translator and the shielded number-with-unit tokens), `mtext_format.py`, `overflow.py`
   and `dwg.py` (ODA conversion). `dxf_translator.py` keeps the engine itself: 286 lines. No
-  behaviour change: the 95 labels of the corpus manifests are identical.
+  behaviour change: the labels of the corpus manifests are identical.
 - A broken domain pack (missing file, invalid JSON, wrong shape, bad regular expression) stops the CLI with one
   ERROR line and keeps the web app from starting, naming the path and the cause; it used to become an empty
   pack silently. The engine no longer falls back to an empty pack either: `translate_document` loads the pack
@@ -167,8 +177,8 @@ All notable changes to this project are documented here. The format follows
 - `engine/tests/test_postconditions.py`: 17 clean drawings pass the five checks; a translator that
   changes a number costs one label; a translator that touches a dimension it was not given, moves
   a line, or a save that writes something else, gets the delivery rejected.
-- `public_corpus/expected_manifests/` with `engine/tests/test_corpus_manifests.py`: the 11 corpus
-  drawings (95 labels) are compared label by label with their expected manifest
+- `public_corpus/expected_manifests/` with `engine/tests/test_corpus_manifests.py`: the 12 corpus
+  drawings (177 labels) are compared label by label with their expected manifest
   (`--update` regenerates them after an intended change).
 - `engine/tests/test_manifest_cli.py`: default and explicit manifest path, summary by state,
   warning on stderr, exit code 3 with no output file on a rejected drawing.
