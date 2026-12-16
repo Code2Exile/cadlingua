@@ -31,6 +31,20 @@ All notable changes to this project are documented here. The format follows
 - Text inside anonymous `*U` blocks is now translated (a block shared by several inserts once), and
   `anonymous_block_text_count` counts only what is left: AutoCAD tables (`*T`) and dimension blocks
   (`*D`), which are a render cache that AutoCAD rebuilds from the table cells and the dimension text.
+- One walk over the drawing (`engine/cadlingua/inventory.py`): layouts, named and anonymous blocks,
+  attributes of nested inserts, dimensions, multileaders, tolerances, tables and proxy entities are
+  visited once, and the engine translates from the same list the report counts. Before, the engine
+  walked the drawing in three passes and the report read the file a second time.
+- The engine now keeps one record per label (`engine/cadlingua/manifest.py`): handle, container,
+  entity type, original and final text, and one state: `translated`, `preserved` (with the rule
+  that kept it), `failed`, `unsupported` or `needs_review`. Short labels kept by a length rule
+  (`NO`, `EJE`, `Nº 5`), labels kept whole because of a `%%U` escape, text in `*U` blocks, flattened
+  stacked tolerances and safety warnings are `needs_review`, not silently "skipped".
+- MULTILEADER text is now translated (state `needs_review`: not checked in AutoCAD). The engine
+  looked for it in an attribute ezdxf does not have, so it was neither translated nor counted.
+  A DIMENSION text override inside a named block is now translated like one in a layout.
+- In a `*T` or `*D` block, a plain number is reported as `preserved` and only real text as
+  `unsupported`; `anonymous_block_text_count` still counts both (an upper bound).
 
 ### Added
 - `public_corpus/web/`: four AutoCAD drawings (CC0, from omd-test-drawings) with `.dxf` and `.dwg`, provenance in
@@ -41,6 +55,18 @@ All notable changes to this project are documented here. The format follows
 - The CLI summary now reports the same gaps as the web app (`proxy_entity_count`,
   `anonymous_block_text_count`, `gdt_lossy_count`), and the logs go to stderr so stdout is plain JSON.
 - `backend/tests/test_key_errors.py`: the CLI without a key, with `ENGINE_DEMO=1` and its gap counters.
+- `engine/tests/test_inventory.py`: on the 16 corpus drawings the engine's records equal an
+  independent walk of the input; every label has one state; a drawing with every kind of text
+  holder gets the expected state per label and the saved file holds each record's final text.
+
+### Removed
+- `telemetry.completeness()` and `telemetry.build_telemetry()`: the ratio left out everything that
+  was skipped and read 1.0 for a drawing with nothing to translate, and nothing called
+  `build_telemetry`. Their tests now check the verdict that replaces the ratio
+  (`manifest.coverage`: `complete`, `needs_review`, `incomplete`, `no_labels`, `unknown`).
+  The old counters (`translated_count`, `skipped_count`, `failed_count`, `proxy_entity_count`,
+  `anonymous_block_text_count`, `gdt_lossy_count`) stay, because the CLI summary, the response
+  headers and their tests read them; they are now derived from the same walk.
 
 ## [0.1.0] - 2026-12-16
 

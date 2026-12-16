@@ -116,13 +116,10 @@ class RealEngineAdapter:
             "skipped_count": translator.skipped_count,
             "failed_count": getattr(translator, "failed_count", 0),
         }
-        # Trust telemetry: scan the INPUT for what the engine cannot translate
-        # (text in anonymous blocks, proxy entities, lossy GD&T stacks), so the
+        # Trust telemetry: what the engine cannot translate (text in anonymous blocks,
+        # proxy entities, lossy GD&T stacks), from the same walk it translated from, so the
         # response never reports "no risk" for a drawing that has silent gaps.
-        from cadlingua.telemetry import scan_doc
-        scan = scan_doc(in_path)
-        for key in ("proxy_entity_count", "anonymous_block_text_count", "gdt_lossy_count"):
-            counters[key] = int(scan.get(key, 0))
+        counters.update(getattr(translator, "gap_counters", None) or {})
         return counters
 
 

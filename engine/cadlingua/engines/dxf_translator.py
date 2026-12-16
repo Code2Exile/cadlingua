@@ -13,7 +13,13 @@ import deepl
 
 from ..deepl_client import make_client  # honours REQUESTS_CA_BUNDLE / SSL_CERT_FILE
 from ..oda import find_oda_converter
-from ..telemetry import is_translated_anonymous_block, scan_doc
+from .. import __version__ as ENGINE_VERSION
+from ..inventory import (ANON_DIMENSION, ANON_OTHER, ANON_TABLE, ANON_U, DIMENSION_TYPES,
+                         MULTILEADER_TYPES, Inventory)
+from ..manifest import (FAILED, NEEDS_REVIEW, PRESERVED, REVIEW_WHEN_KEPT, TRANSLATED,
+                        UNSUPPORTED, LabelRecord, build_manifest)
+from ..mtext import count_stacks, tokenize_mtext
+from ..telemetry import is_safety_text
 import logging
 import subprocess
 import tempfile
@@ -105,6 +111,23 @@ class DWGDXFTranslator:
         self._preserve_cache = tuple(pats)
         return self._preserve_cache
 
+    def _merged_preserve_rules(self):
+        """The same patterns as `_merged_preserve_patterns`, each with the reason the manifest reports."""
+        cache = getattr(self, "_preserve_rules_cache", None)
+        if cache is not None:
+            return cache
+        patterns = self._merged_preserve_patterns()
+        generic = len(self.PRESERVE_PATTERNS)
+        dom = self._domain()
+        has_nouns = any(str(n).strip() for n in dom.get("preserve_proper_nouns", []))
+        extra = len(patterns) - generic
+        reasons = ["domain_code"] * extra
+        if has_nouns and extra:
+            reasons[-1] = "proper_noun"
+        reasons.extend(self.PRESERVE_REASONS)
+        self._preserve_rules_cache = tuple(zip(patterns, reasons))
+        return self._preserve_rules_cache
+
     def _merged_en_stopwords(self):
         cache = getattr(self, "_en_sw_cache", None)
         if cache is None:
@@ -166,6 +189,15 @@ class DWGDXFTranslator:
         # ELEV. into SCHÜLER; preserve them entirely.
         re.compile(r"^\s*[A-Z]{2,5}\.(\s*[\dA-Z]{0,3})?\s*$"),
     )
+    # Why each generic pattern keeps a label, in the same order (shown in the manifest).
+    PRESERVE_REASONS = (
+        "cad_escape",            # %%C, %%D, %%P, %%U
+        "dimension_or_number",   # Ø12, R5, M8, 10x20, 5 mm, 1:50
+        "view_label_or_scale",   # A-A, DETALLE A, ESC. 1:50
+        "short_code",            # one or two characters
+        "number",                # digits and separators only
+        "abbreviation",          # REV., ELEV.1
+    )
     EN_STOPWORDS = {
         "the", "of", "and", "with", "for", "from", "into", "this", "that",
         "these", "those", "gas", "oil", "hot", "cold", "unit", "room",
@@ -216,8 +248,10 @@ class DWGDXFTranslator:
         # Per-entity catch-and-log still happens (drawing-resilience), but the count is
         # surfaced in _translate_dxf and an outage (failed>0 and translated==0) raises.
         self.failed_count = 0
-        # Gap scan of the input, kept for a .dwg run (the DXF made by the ODA converter is scanned).
-        self.input_scan = None
+        # Filled by _translate_dxf: one record per label, the manifest and the legacy gap counters.
+        self.records = []
+        self.manifest = None
+        self.gap_counters = {}
 
         # Find ODA converter
         self.oda_path = self._find_oda_converter()
@@ -294,13 +328,6 @@ class DWGDXFTranslator:
 
             if not self._convert_dwg_to_dxf(input_file, temp_dxf):
                 raise Exception("Failed to convert DWG to DXF")
-
-            # The converted DXF is what the engine reads, so it is what the gap scan must read.
-            try:
-                self.input_scan = scan_doc(temp_dxf)
-            except Exception as exc:
-                self.input_scan = None
-                logger.warning("gap scan of the converted DXF skipped: %s", exc)
 
             # Step 2: Translate DXF
             logger.info("Translating DXF...")
@@ -492,44 +519,46 @@ class DWGDXFTranslator:
         self.translated_count = 0
         self.skipped_count = 0
         self.failed_count = 0
-        self._processed_dimension_handles = set()
+        self.records = []
+        self.manifest = None
         # pre-index rectangle bboxes from LWPOLYLINE so MTEXT
         # entities sitting inside them can shrink/wrap to fit the box.
         self._mtext_bbox_index = self._build_lwpolyline_bbox_index(doc) if not (
             getattr(self, "config", {}) or {}
         ).get("disable_bbox_fit") else {}
 
-        # CRITICAL: Process ALL block definitions first
-        # This ensures text in block definitions gets translated
-        for block in doc.blocks:
-            # Anonymous blocks are skipped (layouts are processed below), except `*U` content
-            # blocks; `*T`/`*D` caches stay untouched and are counted by the telemetry scan.
-            if block.name and (not block.name.startswith('*')
-                               or is_translated_anonymous_block(block.name)):
-                self._process_block_definition(block)
-
-        # Process all layouts (Model and Paper spaces)
-        for layout in doc.layouts:
-            self._process_layout(layout)
-
-        # Process dimensions separately if they exist
-        if hasattr(doc, 'entities'):
-            for entity in doc.entities:
-                if entity.dxftype() == 'DIMENSION':
-                    self._translate_dimension_entity(entity)
+        # ONE walk over the document (layouts, named and anonymous blocks, attributes of nested
+        # inserts, dimensions, multileaders, tables, proxies). The engine translates from these
+        # slots and the report counts these same slots, so they cannot disagree.
+        inventory = Inventory(doc, signatures=True)
+        self.inventory = inventory
+        records = [self._process_slot(slot) for slot in inventory]
+        self.records = records
+        self.translated_count = sum(1 for r in records if r.action == "translated")
+        self.skipped_count = sum(1 for r in records if r.action == "kept")
+        self.failed_count = sum(1 for r in records if r.action == "failed")
+        legacy = inventory.legacy_counters()
+        self.gap_counters = {key: int(legacy[key]) for key in
+                             ("proxy_entity_count", "anonymous_block_text_count", "gdt_lossy_count")}
 
         # Save translated document
         doc.saveas(str(output_file))
+        cfg = getattr(self, "config", {}) or {}
+        self.manifest = build_manifest(
+            records=records, inventory=inventory, input_path=input_file, output_path=output_file,
+            target_lang=cfg.get("target_lang"), demo=bool(cfg.get("demo")),
+            engine_version=ENGINE_VERSION, validation=None, delivered=True,
+        )
         logger.info(
             f"Translated {self.translated_count} text entities; "
             f"skipped {self.skipped_count}; failed {self.failed_count}"
         )
         # H1: full DeepL outage = abort. If at least one entity translated we ship the
         # partial result (drawing resilience) but log a warning. Toggle via config.
-        cfg = getattr(self, "config", {}) or {}
-        if self.failed_count > 0 and self.translated_count == 0 and not cfg.get("ignore_translation_failures"):
+        outage = sum(1 for r in records if r.reason == "translator_error")
+        if outage > 0 and self.translated_count == 0 and not cfg.get("ignore_translation_failures"):
             raise RuntimeError(
-                f"Translation failed for all {self.failed_count} translatable entities "
+                f"Translation failed for all {outage} translatable entities "
                 f"(0 succeeded). Likely DeepL outage or invalid API key. "
                 f"Override with config['ignore_translation_failures']=True to ship partial output."
             )
@@ -541,145 +570,110 @@ class DWGDXFTranslator:
             )
         return output_file
 
-    def _process_layout(self, layout):
-        """Process all entities in a layout"""
-        for entity in layout:
-            if entity.dxftype() == 'TEXT':
-                self._translate_text_entity(entity)
-            elif entity.dxftype() == 'MTEXT':
-                self._translate_mtext_entity(entity)
-            elif entity.dxftype() == 'INSERT':
-                # Process block attributes
-                if hasattr(entity, 'attribs'):
-                    for attrib in entity.attribs:
-                        self._translate_text_entity(attrib)
-            elif entity.dxftype() == 'DIMENSION':
-                self._translate_dimension_entity(entity)
-            elif entity.dxftype() == 'LEADER' or entity.dxftype() == 'MULTILEADER':
-                self._translate_leader_entity(entity)
-            elif entity.dxftype() == 'ATTDEF':
-                # Attribute definitions in blocks
-                self._translate_text_entity(entity)
+    # Not writable: why, by container kind (the slot's own note wins when it has one).
+    _UNSUPPORTED_REASONS = {
+        ANON_TABLE: "table_render_cache",
+        ANON_DIMENSION: "dimension_render_cache",
+        ANON_OTHER: "anonymous_block",
+    }
 
-    def _process_block_definition(self, block):
-        """Process all entities in a block definition"""
-        for entity in block:
-            if entity.dxftype() == 'TEXT':
-                self._translate_text_entity(entity)
-            elif entity.dxftype() == 'MTEXT':
-                self._translate_mtext_entity(entity)
-            elif entity.dxftype() == 'ATTDEF':
-                # Attribute definitions
-                self._translate_text_entity(entity)
-            elif entity.dxftype() == 'INSERT':
-                # Nested blocks
-                if hasattr(entity, 'attribs'):
-                    for attrib in entity.attribs:
-                        self._translate_text_entity(attrib)
+    def _process_slot(self, slot):
+        """Decide and act on one label slot; return its manifest record (exactly one state)."""
+        original = slot.read()
+        record = LabelRecord(
+            handle=slot.handle, container=slot.container, container_kind=slot.container_kind,
+            entity_type=slot.entity_type, field=slot.field, owner_handle=slot.owner_handle,
+            original=original, final=original,
+        )
+        if slot.kind == "opaque":
+            # Text that cannot be read at all (proxy entity, table without its render block).
+            record.state, record.reason = UNSUPPORTED, slot.note or "unreadable"
+            return record
 
-    def _translate_dimension_entity(self, entity):
-        """Translate dimension text override if present"""
-        if hasattr(entity, 'dxf'):
-            handle = getattr(entity.dxf, "handle", None)
-            if handle:
-                if handle in self._processed_dimension_handles:
-                    return
-                self._processed_dimension_handles.add(handle)
+        plain = slot.visible(original)
+        record.safety = is_safety_text(plain)
+        # generalization: if MTEXT uses an AMGDT-class symbol font, the plain-text leading
+        # char may be a glyph (e.g. `q` → ℄ centerline). Stash it so DeepL doesn't merge
+        # `qCONVEYOR` into one technical token.
+        symbol_prefix = ""
+        if (slot.kind == "mtext" and self._has_symbol_font(original)
+                and self._SYMBOL_PREFIX_RX.match(plain)):
+            symbol_prefix = plain[0]
+            plain = plain[1:]
 
-            # Check for text override in dimensions
-            if hasattr(entity.dxf, 'text'):
-                original_text = entity.dxf.text
-                if original_text and original_text.strip() and original_text != '<>':
-                    if not self._should_translate_text(original_text):
-                        self.skipped_count += 1
-                        return
-                    try:
-                        entity.dxf.text = self._translate_string(original_text)
-                        self.translated_count += 1
-                    except Exception as e:
-                        logger.error(f"Translation error for DIMENSION: {e}")
-                        self.failed_count += 1
+        translate, why = self._classify_text(plain)
 
-    def _translate_leader_entity(self, entity):
-        """Translate leader/multileader text"""
-        if hasattr(entity, 'dxf'):
-            # For MULTILEADER entities
-            if hasattr(entity, 'context'):
-                if hasattr(entity.context, 'mtext'):
-                    self._translate_mtext_entity(entity.context.mtext)
-            # For regular LEADER with annotation
-            elif hasattr(entity.dxf, 'text'):
-                original_text = entity.dxf.text
-                if original_text and original_text.strip():
-                    if not self._should_translate_text(original_text):
-                        self.skipped_count += 1
-                        return
-                    try:
-                        entity.dxf.text = self._translate_string(original_text)
-                        self.translated_count += 1
-                    except Exception as e:
-                        logger.error(f"Translation error for LEADER: {e}")
-                        self.failed_count += 1
+        if slot.note == "gdt_frame":
+            record.state, record.reason = PRESERVED, "gdt_frame"
+            return record
+        if not slot.writable:
+            if translate or why in REVIEW_WHEN_KEPT:
+                record.state = UNSUPPORTED
+                record.reason = slot.note or self._UNSUPPORTED_REASONS.get(slot.container_kind, "not_writable")
+            else:
+                record.state, record.reason = PRESERVED, why
+            return record
+        if not translate:
+            record.action = "kept"
+            record.state = NEEDS_REVIEW if why in REVIEW_WHEN_KEPT else PRESERVED
+            record.reason = why
+            return record
 
-    def _translate_text_entity(self, entity):
-        """Translate a TEXT entity"""
-        if hasattr(entity, 'dxf') and hasattr(entity.dxf, 'text'):
-            original_text = entity.dxf.text
-            if original_text and original_text.strip():
-                if not self._should_translate_text(original_text):
-                    self.skipped_count += 1
-                    return
-                try:
-                    entity.dxf.text = self._translate_string(original_text)
-                    self.translated_count += 1
-                except Exception as e:
-                    logger.error(f"Translation error for TEXT: {e}")
-                    self.failed_count += 1
+        try:
+            if slot.kind == "mtext":
+                result_text = symbol_prefix + self._translate_string(plain)
+                # apply industrial-German abbreviations if translation length expansion is
+                # likely to overflow the box. Apply BEFORE _preserve_mtext_format so format
+                # codes still wrap correctly.
+                cfg = getattr(self, "config", {}) or {}
+                if (not cfg.get("disable_overflow_abbreviations")
+                        and len(result_text) > len(plain) * 1.3):
+                    result_text = self._apply_overflow_abbreviations(result_text)
+                # Replace text while preserving formatting codes
+                final = self._preserve_mtext_format(original, plain, result_text)
+            else:
+                result_text = None
+                final = self._translate_string(original)
+        except Exception as e:
+            logger.error(f"Translation error for {slot.entity_type}: {e}")
+            record.action = "failed"
+            record.state, record.reason, record.detail = FAILED, "translator_error", str(e)[:300]
+            return record
 
-    def _translate_mtext_entity(self, entity):
-        """Translate an MTEXT entity preserving formatting"""
-        if hasattr(entity, 'text'):
-            original_text = entity.text
-            if original_text and original_text.strip():
-                try:
-                    # Extract plain text for translation
-                    plain_text = self._extract_plain_text(original_text)
+        slot.write(final)
+        record.final = final
+        record.action = "translated"
+        if slot.entity_type == "MTEXT":
+            # shrink char_height if the translation is still significantly longer
+            # (after abbreviations) to prevent overflow; the manifest declares the change.
+            cfg = getattr(self, "config", {}) or {}
+            if not cfg.get("disable_overflow_shrink"):
+                entity = slot.entity
+                before = (entity.dxf.get("char_height", None), entity.dxf.get("width", None))
+                self._shrink_for_overflow(entity, plain, result_text)
+                after = (entity.dxf.get("char_height", None), entity.dxf.get("width", None))
+                changed = {name: [old, new] for name, old, new
+                           in zip(("char_height", "width"), before, after) if old != new}
+                if changed:
+                    record.adjustments = changed
 
-                    # generalization: if MTEXT uses an
-                    # AMGDT-class symbol font, the plain-text leading char
-                    # may be a glyph (e.g. `q` → ℄ centerline). Stash it so
-                    # DeepL doesn't merge `qCONVEYOR` into one technical token.
-                    symbol_prefix = ""
-                    if (self._has_symbol_font(original_text)
-                            and self._SYMBOL_PREFIX_RX.match(plain_text)):
-                        symbol_prefix = plain_text[0]
-                        plain_text = plain_text[1:]
-
-                    if plain_text and self._should_translate_text(plain_text):
-                        result_text = symbol_prefix + self._translate_string(plain_text)
-
-                        # apply industrial-German abbreviations if
-                        # translation length expansion is likely to overflow the box.
-                        # Apply BEFORE _preserve_mtext_format so format codes still wrap correctly.
-                        cfg = getattr(self, "config", {}) or {}
-                        if (not cfg.get("disable_overflow_abbreviations")
-                                and len(result_text) > len(plain_text) * 1.3):
-                            result_text = self._apply_overflow_abbreviations(result_text)
-
-                        # Replace text while preserving formatting codes
-                        translated_text = self._preserve_mtext_format(original_text, plain_text, result_text)
-                        entity.text = translated_text
-                        self.translated_count += 1
-
-                        # shrink char_height if German is still significantly
-                        # longer (after abbreviations) to prevent overflow.
-                        if not cfg.get("disable_overflow_shrink"):
-                            self._shrink_for_overflow(entity, plain_text, result_text)
-                    elif plain_text:
-                        self.skipped_count += 1
-                except Exception as e:
-                    logger.error(f"Translation error for MTEXT: {e}")
-                    self.failed_count += 1
+        # Written, but does a person have to look? First match is the reason, the rest are notes.
+        review = []
+        if slot.kind == "mtext" and count_stacks(original):
+            review.append("stacked_tolerance_flattened")
+        if slot.entity_type in DIMENSION_TYPES and slot.has_render_cache:
+            review.append("dimension_block_not_regenerated")
+        if slot.container_kind == ANON_U:
+            review.append("anonymous_u_block")
+        if slot.entity_type in MULTILEADER_TYPES:
+            review.append("multileader_unverified")
+        if record.safety:
+            review.append("safety_text")
+        if review:
+            record.state, record.reason, record.notes = NEEDS_REVIEW, review[0], review[1:]
+        else:
+            record.state, record.reason = TRANSLATED, "translated"
+        return record
 
     # industrial German abbreviations applied post-DeepL when
     # translation expansion would overflow the original MTEXT bounding box.
@@ -857,9 +851,15 @@ class DWGDXFTranslator:
 
     def _should_translate_text(self, text):
         """Return False for drawing metadata, dimensions, labels, and already-English text."""
+        return self._classify_text(text)[0]
+
+    _CAD_ESCAPE_RX = re.compile(r"%%[CcDdPpUuOo]")
+
+    def _classify_text(self, text):
+        """(translate?, reason). The reason is what the manifest reports for a kept label."""
         normalized = self._normalize_for_classification(text)
         if not normalized or normalized == "<>":
-            return False
+            return False, "empty"
 
         # whitelist short translatable words. Must be
         # checked BEFORE PRESERVE_PATTERNS — pattern[5] (`^[A-Z0-9...]{1,2}$`)
@@ -867,27 +867,39 @@ class DWGDXFTranslator:
         # uppercase guard and the alpha_count≥3 filter. generalization:
         # whitelist = class default ∪ cfg["short_translatable_words"].
         if normalized in self._merged_short_translatable_words():
-            return True
+            return True, "whitelisted_short_word"
 
-        for pattern in self._merged_preserve_patterns():
+        for pattern, reason in self._merged_preserve_rules():
             if pattern.search(normalized):
-                return False
+                if reason == "cad_escape":
+                    # The whole label is kept because of the escape. If what is left reads as
+                    # translatable text (%%UTITLE), say so instead of calling it a code.
+                    rest = self._CAD_ESCAPE_RX.sub(" ", normalized).strip()
+                    if rest != normalized and self._classify_text(rest)[0]:
+                        return False, "cad_escape_with_text"
+                elif reason == "short_code" and len(normalized) == 2 and normalized.isalpha():
+                    return False, "two_letter_label"
+                return False, reason
 
         if 1 <= len(normalized) <= 4 and normalized.isupper() and normalized.isalpha():
-            return False
+            return False, "short_uppercase_word"
 
         letters = re.findall(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+", normalized)
         if not letters:
-            return False
+            return False, "no_letters"
 
         en_hits = sum(1 for word in (w.lower() for w in letters) if word in self._merged_en_stopwords())
         es_hits = sum(1 for word in (w.lower() for w in letters) if word in self._merged_es_stopwords())
         if en_hits > 0 and es_hits == 0:
-            return not self._target_is_english()
+            if self._target_is_english():
+                return False, "already_in_target_language"
+            return True, "translatable"
 
         alpha_count = sum(1 for char in normalized if char.isalpha())
         digit_count = sum(1 for char in normalized if char.isdigit())
-        return alpha_count >= 3 and not (digit_count > alpha_count and alpha_count < 5)
+        if alpha_count >= 3 and not (digit_count > alpha_count and alpha_count < 5):
+            return True, "translatable"
+        return False, "short_or_numeric_label"
 
     def _translation_kwargs(self, text):
         config = getattr(self, "config", {}) or {}
@@ -1091,48 +1103,7 @@ class DWGDXFTranslator:
         return normalized
 
     def _tokenize_mtext(self, mtext):
-        tokens = []
-        i = 0
-        while i < len(mtext):
-            char = mtext[i]
-
-            if char == "\\" and i + 1 < len(mtext):
-                code = mtext[i + 1]
-                if code == "P":
-                    tokens.append({"raw": mtext[i:i + 2], "visible": "\n"})
-                    i += 2
-                    continue
-                if code in "\\{}":
-                    tokens.append({"raw": mtext[i:i + 2], "visible": code})
-                    i += 2
-                    continue
-                if code == "S":
-                    end = mtext.find(";", i + 2)
-                    if end != -1:
-                        raw = mtext[i:end + 1]
-                        # Lossy by design: stack fractions/tolerance bands such as
-                        # \SH7^h6; are rendered as readable text for extraction.
-                        # TODO: revisit if GD&T semantics must be preserved.
-                        visible = raw[2:-1].replace("#", "/").replace("^", "/")
-                        tokens.append({"raw": raw, "visible": visible})
-                        i = end + 1
-                        continue
-                if code.isalpha():
-                    end = mtext.find(";", i + 2)
-                    if end != -1:
-                        tokens.append({"raw": mtext[i:end + 1], "visible": ""})
-                        i = end + 1
-                        continue
-                    tokens.append({"raw": mtext[i:i + 2], "visible": ""})
-                    i += 2
-                    continue
-
-            if char in "{}":
-                tokens.append({"raw": char, "visible": ""})
-            else:
-                tokens.append({"raw": char, "visible": char})
-            i += 1
-        return tokens
+        return tokenize_mtext(mtext)
 
     def _escape_mtext_text(self, text):
         return (

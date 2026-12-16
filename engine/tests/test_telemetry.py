@@ -4,7 +4,8 @@
 Proves the counters AFLORAN (surface) the silent failure modes:
   - anonymous-block text: the engine SKIPS it silently; telemetry COUNTS it.
   - GD&T \\S stack fractions: counted (lossy-by-design signal).
-  - failed_count + glossary_active: threaded from the engine result.
+  - the engine's own gap counters are the ones of the telemetry scan (one shared walk),
+    and the manifest names the label the engine could not write.
   - proxy entities: scanner is robust (0 on synthetic; real detection needs real corpus).
 
 Run:  python tests/test_telemetry.py
@@ -60,22 +61,29 @@ def test_proxy_scan_robust():
     print(f"  [ok] proxy_entity_count={scan['proxy_entity_count']} (synthetic; real corpus may differ)")
 
 
-def test_build_telemetry_threads_engine_counters():
-    """failed_count + glossary_active come from the engine result; any_silent_risk fires."""
-    fake_result = {"translated_count": 6, "skipped_count": 5, "failed_count": 2, "glossary_active": True}
-    tel = telemetry.build_telemetry(fake_result, CORPUS / "demo_trust_edgecases.dxf")
-    assert tel["failed_count"] == 2, tel
-    assert tel["glossary_active"] is True, tel
-    assert tel["any_silent_risk"] is True, tel  # failed_count>0 OR anon-block>0
-    print(f"  [ok] build_telemetry: failed={tel['failed_count']} glossary_active={tel['glossary_active']} "
-          f"anon={tel['anonymous_block_text_count']} any_silent_risk={tel['any_silent_risk']}")
+def test_engine_counters_come_from_the_shared_walk():
+    """The engine's gap counters equal the scan's (one walk), and the manifest names the gap.
+
+    Replaces the test of `build_telemetry`, which nothing called: the engine now carries the
+    counters itself instead of a second scan of the file being merged in afterwards."""
+    f = CORPUS / "demo_trust_edgecases.dxf"
+    engine = make_engine("DE")
+    engine.translate_document(f, OUT / "tel_shared_DE.dxf")
+    scan = telemetry.scan_doc(f)
+    assert engine.gap_counters == {k: scan[k] for k in engine.gap_counters}, (engine.gap_counters, scan)
+    gaps = [l for l in engine.manifest["labels"] if l["state"] == "unsupported"]
+    assert [(l["container"], l["original"], l["reason"]) for l in gaps] == [
+        ("block:*D_demo_anon", "EXHAUST HOOD", "dimension_render_cache")], gaps
+    assert engine.manifest["coverage"] == "incomplete", engine.manifest["coverage"]
+    print(f"  [ok] engine gap counters == scan {engine.gap_counters}; manifest names the *D label, "
+          f"coverage={engine.manifest['coverage']}")
 
 
 TESTS = [
     ("anonymous block surfaced", test_anonymous_block_surfaced),
     ("gdt lossy counted", test_gdt_lossy_counted),
     ("proxy scan robust", test_proxy_scan_robust),
-    ("build_telemetry threads counters", test_build_telemetry_threads_engine_counters),
+    ("engine counters come from the shared walk", test_engine_counters_come_from_the_shared_walk),
 ]
 
 
