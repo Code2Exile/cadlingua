@@ -5,21 +5,18 @@
   "target_lang": "DE",
   "translator": "demo (labels marked, nothing translated)",
   "delivery": "delivered",
-  "coverage": "needs_review",
+  "coverage": "complete",
   "counts": {
-    "translated": 23,
+    "translated": 25,
     "preserved": 0,
     "failed": 0,
     "unsupported": 0,
-    "needs_review": 2,
+    "needs_review": 0,
     "total": 25
   },
   "reasons": {
-    "needs_review": {
-      "inline_format_moved": 2
-    },
     "translated": {
-      "translated": 23
+      "translated": 25
     }
   },
   "safety_labels": 0,
@@ -256,10 +253,10 @@
       "container_kind": "layout",
       "entity_type": "MTEXT",
       "field": "text",
-      "state": "needs_review",
-      "reason": "inline_format_moved",
+      "state": "translated",
+      "reason": "translated",
       "original": "Line 1\\NLine 2\\PLine 3\\PLine 4",
-      "final": "[DE] Line 1Line 2\\N\\PLine 3\\PLine 4",
+      "final": "[DE] Line 1\\NLine 2\\PLine 3\\PLine 4",
       "changed": true
     },
     {
@@ -304,10 +301,10 @@
       "container_kind": "layout",
       "entity_type": "MTEXT",
       "field": "text",
-      "state": "needs_review",
-      "reason": "inline_format_moved",
+      "state": "translated",
+      "reason": "translated",
       "original": "Line 1\\PLine 2\\NLine 3\\PLine 4\\PLine 5\\NLine 6",
-      "final": "[DE] Line 1\\PLine 2Line 3\\N\\PLine 4\\PLine 5Line 6\\N",
+      "final": "[DE] Line 1\\PLine 2\\NLine 3\\PLine 4\\PLine 5\\NLine 6",
       "changed": true
     },
     {
