@@ -11,6 +11,7 @@ from .runtime import configure_logging, output_path_for, prepare_config, transla
 
 
 EXIT_REJECTED = 3   # the post-translation checks rejected the drawing
+EXIT_INCOMPLETE = 4  # --require-complete: delivered, but not every label is settled
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,6 +23,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-o", "--output", help="Output file. Defaults to output/<name>_<target>.<ext>")
     parser.add_argument("--output-dir", help="Output directory when --output is not passed")
     parser.add_argument("--manifest", help="Per-label manifest (JSON). Defaults to <output>.manifest.json")
+    parser.add_argument("--require-complete", action="store_true",
+                        help="Exit with code 4 unless every label is translated or preserved on purpose "
+                             "and the checks before delivery compared everything (for unattended runs)")
     parser.add_argument("--config", help="JSON config path")
     parser.add_argument("--api-key", help="DeepL API key. Prefer DEEPL_API_KEY for unattended runs")
     parser.add_argument("--source", default=None, help="Source language, e.g. ES, EN, or auto")
@@ -84,6 +88,14 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_REJECTED
     if not summary["ok"] and summary.get("error"):
         print(f"ERROR: {summary['error']}", file=sys.stderr)
+    if summary["ok"] and args.require_complete and not (
+            summary.get("coverage") in ("complete", "no_labels") and summary.get("validation") == "passed"):
+        # The drawing is there and the manifest says what is open; an unattended run must not
+        # take it for a finished translation.
+        print(f"ERROR: --require-complete: the drawing was delivered but is not complete "
+              f"(coverage {summary.get('coverage')}, validation {summary.get('validation')}). "
+              f"See {summary.get('manifest')}", file=sys.stderr)
+        return EXIT_INCOMPLETE
     return 0 if summary["ok"] else 1
 
 

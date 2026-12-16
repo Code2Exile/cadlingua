@@ -155,9 +155,28 @@ def test_a_target_deepl_would_refuse_stops_before_any_work():
     print("  [PASS] --target EN, pt, german: one ERROR line, exit 1, nothing written; en-gb works")
 
 
+def test_require_complete_fails_an_unattended_run_that_is_not_complete():
+    with tempfile.TemporaryDirectory() as tmp:
+        # demo_piece_es has a label to review (a flattened stacked tolerance)
+        out = Path(tmp) / "piece_DE.dxf"
+        r = _cli(str(PIECE), "--target", "DE", "-o", str(out), "--require-complete")
+        summary = json.loads(r.stdout)
+        assert r.returncode == 4 and summary["ok"] is True and out.is_file(), (r.returncode, r.stderr[-300:])
+        assert "ERROR: --require-complete: the drawing was delivered but is not complete (coverage needs_review" in r.stderr
+        # without the flag the same run exits 0
+        assert _cli(str(PIECE), "--target", "DE", "-o", str(Path(tmp) / "again_DE.dxf")).returncode == 0
+        # a drawing whose labels are all translated passes with the flag
+        leader = REPO / "public_corpus" / "web" / "leader-2018.dxf"
+        ok = _cli(str(leader), "--target", "DE", "-o", str(Path(tmp) / "leader_DE.dxf"), "--require-complete")
+        assert ok.returncode == 0 and json.loads(ok.stdout)["coverage"] == "complete", ok.stderr[-300:]
+    print("  [PASS] --require-complete: exit 4 when a label is to review (drawing still delivered), "
+          "exit 0 when coverage is complete; without the flag exit 0")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_a_target_deepl_would_refuse_stops_before_any_work,
+             test_require_complete_fails_an_unattended_run_that_is_not_complete,
              test_manifest_is_written_next_to_the_output_by_default,
              test_manifest_option_and_clean_run_without_warning,
              test_rejected_delivery_exits_3_and_writes_no_output, test_failed_label_is_announced]
