@@ -308,9 +308,41 @@ def test_characters_outside_the_code_page_are_not_a_mismatch():
           "holds the characters as code points and the check reads them as the same text")
 
 
+def test_entities_that_cannot_be_fingerprinted_are_not_a_plain_pass():
+    """If the data of some entities cannot be read for the comparison, the checks did not see
+    everything: the status is `passed_unverified`, with the number, never `passed`."""
+    from cadlingua import inventory, runtime
+    real_tags = inventory._tags
+
+    def no_tags_for_lines(entity):
+        return None if entity.dxftype() == "LINE" else real_tags(entity)
+
+    inventory._tags = no_tags_for_lines
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
+            _drawing(src)                                    # five TEXT and one LINE
+            engine = make_engine()
+            engine.translate_document(src, out)
+            validation = engine.manifest["validation"]
+            assert validation["status"] == "passed_unverified", validation["status"]
+            assert validation["unverified_entities"] == 1 and validation["violations_total"] == 0, validation
+            assert "could not be fingerprinted" in validation["warnings"][0]
+            assert engine.manifest["delivery"] == "delivered" and out.is_file()
+            summary = runtime.translate_file(src, Path(tmp) / "o2.dxf", {
+                "deepl_api_key": "demo", "target_lang": "DE", "source_lang": "ES", "use_glossaries": False,
+                "disable_langdetect": True, "demo": True})
+            assert (summary["validation"], summary["unverified_entities"]) == ("passed_unverified", 1), summary
+    finally:
+        inventory._tags = real_tags
+    print("  [PASS] one entity that cannot be fingerprinted: validation passed_unverified (1), delivered, "
+          "said in the manifest and the summary")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_clean_runs_pass_every_check, test_a_bad_answer_costs_one_label_not_the_drawing,
+             test_entities_that_cannot_be_fingerprinted_are_not_a_plain_pass,
              test_characters_outside_the_code_page_are_not_a_mismatch,
              test_validator_jumps_when_a_dimension_is_touched, test_validator_jumps_when_geometry_moves,
              test_validator_jumps_when_the_saved_file_differs, test_each_check_catches_its_own_violation,

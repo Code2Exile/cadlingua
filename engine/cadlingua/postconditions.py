@@ -124,6 +124,7 @@ class _Report:
         self.violations: list[dict[str, Any]] = []
         self.counts = {check: 0 for check in CHECKS}
         self.warnings: list[str] = []
+        self.unverified = 0        # entities whose data could not be fingerprinted, so not compared
 
     def add(self, check: str, detail: str, key: tuple[str, str] | None = None,
             handle: str | None = None) -> None:
@@ -139,8 +140,12 @@ class _Report:
     def to_json(self, ran: Iterable[str]) -> dict[str, Any]:
         ran = list(ran)
         total = sum(self.counts.values())
+        # "passed" means every entity was compared. If some could not be fingerprinted the
+        # checks found nothing wrong in what they saw, but they did not see everything.
+        status = "failed" if total else ("passed_unverified" if self.unverified else "passed")
         return {
-            "status": "failed" if total else "passed",
+            "status": status,
+            "unverified_entities": self.unverified,
             "checks": [{"id": check, "critical": True, "passed": self.counts[check] == 0,
                         "violations": self.counts[check]} for check in ran],
             "violations_total": total,
@@ -232,6 +237,7 @@ def validate(before, before_texts: dict, after, after_texts: dict, records: list
     if before.block_names != after.block_names:
         report.add("geometry_by_handle", "the set of blocks changed")
     if before.unsigned_count or after.unsigned_count:
+        report.unverified = max(before.unsigned_count, after.unsigned_count)
         report.warnings.append(
             f"{max(before.unsigned_count, after.unsigned_count)} entities could not be fingerprinted; "
             "their geometry was not compared")

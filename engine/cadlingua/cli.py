@@ -74,6 +74,10 @@ def main(argv: list[str] | None = None) -> int:
         # Exit code stays 0 (the drawing was delivered), so say it where a person sees it.
         print(f"WARNING: not every label was translated: {', '.join(attention)}. "
               f"See {summary.get('manifest')}", file=sys.stderr)
+    if summary.get("validation") == "passed_unverified":
+        print(f"WARNING: {summary.get('unverified_entities')} entities could not be fingerprinted, so the "
+              f"checks before delivery did not compare their geometry (validation: passed_unverified).",
+              file=sys.stderr)
     if summary.get("delivery") == "rejected":
         # A post-translation check failed: nothing was written under the requested name.
         print(f"ERROR: {summary['error']} See {summary.get('manifest')}", file=sys.stderr)

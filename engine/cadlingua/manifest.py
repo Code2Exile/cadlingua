@@ -182,6 +182,7 @@ def summary_of(manifest: dict[str, Any]) -> dict[str, Any]:
         "coverage": manifest["coverage"],
         "delivery": manifest["delivery"],
         "validation": validation.get("status", "not_run"),
+        "unverified_entities": validation.get("unverified_entities", 0),
         "violations": [v.get("check") for v in validation.get("violations", [])],
     }
 

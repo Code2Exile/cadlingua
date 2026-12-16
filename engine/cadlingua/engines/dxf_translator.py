@@ -159,7 +159,7 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         self._save_document(doc, pending)
         validation = validate(inventory, before_texts, after, after_texts, records,
                               saved=Inventory(ezdxf.readfile(str(pending))))
-        delivered = validation["status"] == "passed"
+        delivered = validation["status"] != "failed"     # passed, or passed_unverified
         rejected_copy = None
         if delivered:
             os.replace(pending, output_file)
