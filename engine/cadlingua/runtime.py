@@ -137,6 +137,10 @@ def prepare_config(
     if config.get("clear_proxy_env"):
         clear_proxy_env()
 
+    if config.get("domain_pack"):
+        from .domain_pack import check_domain_pack
+        check_domain_pack(config["domain_pack"])      # a broken pack stops the run with path and cause
+
     if demo:
         # Demo mode (ENGINE_DEMO=1): stand-in translator, so no key and no glossaries.
         config["demo"] = True

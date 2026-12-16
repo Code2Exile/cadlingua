@@ -93,6 +93,8 @@ class RealEngineAdapter:
         }
         domain_pack = os.environ.get("DOMAIN_PACK", "").strip()
         if domain_pack:
+            from cadlingua.domain_pack import check_domain_pack
+            check_domain_pack(domain_pack)   # a broken pack stops startup with its path and the cause
             self._base["domain_pack"] = domain_pack
 
     def translate_document(
