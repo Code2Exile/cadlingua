@@ -37,6 +37,13 @@ All notable changes to this project are documented here. The format follows
   response header is gone too; glossaries come from `GLOSSARY_<SRC>_<TGT>`. The CSP no longer allows Supabase.
 
 ### Changed
+- The tests run with pytest (`pytest==9.1.1` in `requirements-dev.txt`, configured in
+  `pyproject.toml`). `python run_tests.py` is still the one command: it runs pytest over the 23 test
+  files (99 tests, the same 99 the files ran as scripts) and then four whole-run checks, and
+  prints PASS/FAIL per file. It now needs `pip install -r requirements-dev.txt`; every test file
+  still runs on its own with plain `python`. A root `conftest.py` gives each test the same
+  offline environment and restores it afterwards, and turns the failed checks that two older
+  files only recorded in a list into test failures (under pytest they would have passed).
 - Where the CLI writes when it is installed with pip. It used to hang `output/`, `logs/` and
   `config/` from the folder above the package, which for an installed package is `site-packages`
   (measured: `site-packages/output/demo_piece_es_DE.dxf` and `site-packages/logs/`). Now an

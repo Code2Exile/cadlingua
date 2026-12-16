@@ -272,8 +272,13 @@ terminology and `glossary_active` is `false` in the summary.
 ## Tests
 
 ```bash
-python run_tests.py      # all the offline test files, no key and no network needed
+pip install -r requirements-dev.txt     # the runtime requirements plus pytest
+python run_tests.py                     # all the offline tests, no key and no network needed
 ```
+
+`run_tests.py` runs pytest and then four whole-run checks (fuzzed drawings, a dry run over the
+corpora, the demo corpus, a secret-shape scan). One file at a time:
+`python -m pytest engine/tests/test_inventory.py`, or just `python engine/tests/test_inventory.py`.
 
 ## Project layout
 

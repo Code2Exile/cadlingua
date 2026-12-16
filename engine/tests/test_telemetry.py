@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from cadlingua import telemetry  # noqa: E402
-from tests.headless_dryrun import make_engine  # noqa: E402
+from headless_dryrun import make_engine  # noqa: E402
 
 OUT = ROOT / "output" / "telemetry"
 OUT.mkdir(parents=True, exist_ok=True)
