@@ -1,7 +1,9 @@
 """DXF translation engine.
 
 Walks every layout and block definition of a DXF and translates TEXT, MTEXT, block
-attributes, ATTDEF prompts, leaders/multileaders and dimension text overrides with DeepL.
+attributes and the default text of their definitions (ATTDEF), multileaders and dimension text
+overrides with DeepL. The prompt of an ATTDEF (the question AutoCAD asks when the block is
+inserted) is not on the drawing and is not translated.
 Geometry is never touched. Dimensions, codes and tolerances are preserved, MTEXT formatting
 is kept, and German labels that would overflow their box are abbreviated or shrunk.
 
@@ -13,11 +15,13 @@ import deepl
 
 from ..deepl_client import make_client  # honours REQUESTS_CA_BUNDLE / SSL_CERT_FILE
 from .. import __version__ as ENGINE_VERSION
+from ..dxf_raw import raw_fingerprints
 from ..inventory import (ANON_DIMENSION, ANON_OTHER, ANON_TABLE, ANON_U, DIMENSION_TYPES,
                          MULTILEADER_TYPES, Inventory)
 from ..manifest import (FAILED, NEEDS_REVIEW, PRESERVED, REVIEW_WHEN_KEPT, TRANSLATED,
-                        UNSUPPORTED, LabelRecord, build_manifest)
-from ..mtext import count_stacks
+                        UNSUPPORTED, UNSUPPORTED_WHEN_KEPT, LabelRecord, build_manifest,
+                        sha256_of)
+from ..mtext import count_stacks, format_displaced
 from ..postconditions import DeliveryRejected, label_problem, rejection_message, validate
 from ..telemetry import is_safety_text
 from .classify import ClassifyMixin
@@ -30,6 +34,16 @@ import logging
 import os
 
 logger = logging.getLogger(__name__)
+
+
+def _same_file(first: Path, second: Path) -> bool:
+    """True if the two paths name one file, however they are spelled (the second may not exist)."""
+    try:
+        if first.exists() and second.exists():
+            return os.path.samefile(first, second)
+    except OSError:
+        pass
+    return os.path.normcase(os.path.realpath(first)) == os.path.normcase(os.path.realpath(second))
 
 class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
                        ClassifyMixin, TranslateCallMixin):
@@ -62,6 +76,12 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         """Translate DWG or DXF document"""
         input_file = Path(input_path)
         output_file = Path(output_path)
+        if _same_file(input_file, output_file):
+            # The original is never overwritten: a translation that goes wrong must not cost it.
+            raise ValueError(
+                f"The output path is the input drawing itself ({input_file}). Choose another "
+                f"output name: CADlingua does not overwrite the original."
+            )
 
         # Load the domain pack before any label: an error raised later, inside the per-label
         # handlers, would be logged and swallowed.
@@ -83,13 +103,30 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
 
     def _translate_dxf(self, input_file, output_file):
         """Translate DXF file (core translation logic)"""
-        # Load DXF document
+        # Load DXF document. Its hash is taken now, before anything is written.
+        input_sha256 = sha256_of(input_file)
         doc = ezdxf.readfile(str(input_file))
         self.translated_count = 0
         self.skipped_count = 0
         self.failed_count = 0
         self.records = []
         self.manifest = None
+        # The baseline: the drawing saved as it is, before any change. The translated file is
+        # compared with it object by object (same writer on both sides, so what differs is what
+        # the engine changed). Saved first, so a bad output folder fails before any translation.
+        output_file = Path(output_file)
+        baseline = output_file.with_name(output_file.name + ".base.tmp")
+        doc.saveas(str(baseline))
+        try:
+            return self._translate_loaded(doc, input_file, output_file, input_sha256, baseline)
+        finally:
+            try:
+                os.remove(baseline)
+            except OSError:
+                pass
+
+    def _translate_loaded(self, doc, input_file, output_file, input_sha256, baseline):
+        """Translate the loaded document, check it and deliver it (or not)."""
         # pre-index rectangle bboxes from LWPOLYLINE so MTEXT
         # entities sitting inside them can shrink/wrap to fit the box.
         self._mtext_bbox_index = self._build_lwpolyline_bbox_index(doc) if not (
@@ -111,6 +148,24 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         self.gap_counters = {key: int(legacy[key]) for key in
                              ("proxy_entity_count", "anonymous_block_text_count", "gdt_lossy_count")}
 
+        # H1: full DeepL outage = abort, BEFORE anything is written. Every label the engine sent
+        # came back as an error, so there is no translation to deliver: no output file, and a
+        # manifest that says so. (If at least one label was translated the partial result ships.)
+        cfg = getattr(self, "config", {}) or {}
+        outage = sum(1 for r in records if r.reason == "translator_error")
+        if outage > 0 and self.translated_count == 0 and not cfg.get("ignore_translation_failures"):
+            self.manifest = build_manifest(
+                records=records, inventory=inventory, input_path=input_file, output_path=output_file,
+                target_lang=cfg.get("target_lang"), demo=bool(cfg.get("demo")),
+                engine_version=ENGINE_VERSION, validation=None, delivered=False, delivery="aborted",
+                input_sha256=input_sha256,
+            )
+            raise RuntimeError(
+                f"Translation failed for all {outage} translatable entities "
+                f"(0 succeeded). Likely DeepL outage or invalid API key. Nothing was written. "
+                f"Override with config['ignore_translation_failures']=True to ship partial output."
+            )
+
         # Postconditions BEFORE delivering. A second walk of the document measures what really
         # changed; the drawing is saved under a temporary name and read back from disk, and only
         # if every check passes does it get the requested name.
@@ -121,20 +176,24 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         after = Inventory(doc, signatures=True)
         after_texts = after.texts()
         self._save_document(doc, pending)
+        try:
+            raw = {"baseline_objects": raw_fingerprints(baseline), "saved_objects": raw_fingerprints(pending)}
+        except (OSError, ValueError) as exc:
+            raw = {"raw_error": str(exc)}       # reported as unverified, never as a plain pass
         validation = validate(inventory, before_texts, after, after_texts, records,
-                              saved=Inventory(ezdxf.readfile(str(pending))))
-        delivered = validation["status"] == "passed"
+                              saved=Inventory(ezdxf.readfile(str(pending))), **raw)
+        delivered = validation["status"] != "failed"     # passed, or passed_unverified
         rejected_copy = None
         if delivered:
             os.replace(pending, output_file)
         else:
             rejected_copy = output_file.with_name(f"{output_file.stem}.rejected{output_file.suffix}")
             os.replace(pending, rejected_copy)
-        cfg = getattr(self, "config", {}) or {}
         self.manifest = build_manifest(
             records=records, inventory=inventory, input_path=input_file, output_path=output_file,
             target_lang=cfg.get("target_lang"), demo=bool(cfg.get("demo")),
             engine_version=ENGINE_VERSION, validation=validation, delivered=delivered,
+            input_sha256=input_sha256,
         )
         if not delivered:
             self.manifest["rejected_output"] = str(rejected_copy)
@@ -145,15 +204,6 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             f"Translated {self.translated_count} text entities; "
             f"skipped {self.skipped_count}; failed {self.failed_count}"
         )
-        # H1: full DeepL outage = abort. If at least one entity translated we ship the
-        # partial result (drawing resilience) but log a warning. Toggle via config.
-        outage = sum(1 for r in records if r.reason == "translator_error")
-        if outage > 0 and self.translated_count == 0 and not cfg.get("ignore_translation_failures"):
-            raise RuntimeError(
-                f"Translation failed for all {outage} translatable entities "
-                f"(0 succeeded). Likely DeepL outage or invalid API key. "
-                f"Override with config['ignore_translation_failures']=True to ship partial output."
-            )
         if self.failed_count > 0 and self.translated_count > 0:
             logger.warning(
                 f"Partial translation: {self.failed_count} entities failed "
@@ -203,7 +253,7 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             record.state, record.reason = PRESERVED, "gdt_frame"
             return record
         if not slot.writable:
-            if translate or why in REVIEW_WHEN_KEPT:
+            if translate or why in REVIEW_WHEN_KEPT or why in UNSUPPORTED_WHEN_KEPT:
                 record.state = UNSUPPORTED
                 record.reason = slot.note or self._UNSUPPORTED_REASONS.get(slot.container_kind, "not_writable")
             else:
@@ -211,7 +261,12 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             return record
         if not translate:
             record.action = "kept"
-            record.state = NEEDS_REVIEW if why in REVIEW_WHEN_KEPT else PRESERVED
+            if why in UNSUPPORTED_WHEN_KEPT:
+                record.state = UNSUPPORTED
+            elif why in REVIEW_WHEN_KEPT:
+                record.state = NEEDS_REVIEW
+            else:
+                record.state = PRESERVED
             record.reason = why
             return record
 
@@ -247,6 +302,13 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             logger.warning(f"Translation of {slot.entity_type} {slot.handle} not written: {problem[1]}")
             return record
 
+        if final == original:
+            # The translator answered with the same text (it may already be in the target
+            # language, or be a name). Nothing changed, so it is not "translated": a person looks.
+            record.action = "kept"
+            record.state, record.reason = NEEDS_REVIEW, "unchanged_by_translator"
+            return record
+
         slot.write(final)
         record.final = final
         record.action = "translated"
@@ -268,6 +330,8 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         review = []
         if slot.kind == "mtext" and count_stacks(original):
             review.append("stacked_tolerance_flattened")
+        if slot.kind == "mtext" and format_displaced(original, final):
+            review.append("inline_format_moved")
         if slot.entity_type in DIMENSION_TYPES and slot.has_render_cache:
             review.append("dimension_block_not_regenerated")
         if slot.container_kind == ANON_U:

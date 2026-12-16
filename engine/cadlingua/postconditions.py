@@ -38,6 +38,25 @@ UNIT_TOKEN_RX = re.compile(
     r")(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
+# Unit symbols the placeholder regex above does not cover, written as their standards write
+# them. Matching is case-sensitive on purpose: after a number, "in" is an inch and "A" an ampere,
+# but "DE", "EN", "Y" (1 DE 2, 3 Y 4) are words a translation must be free to change. A
+# one-letter symbol does not count when another number follows it ("3 A 5" is "3 to 5").
+_SHORT_UNITS = (
+    "mm cm dm m km µm um nm in ft yd "
+    "mg g kg t lb oz "
+    "N kN MN daN Nm Pa hPa kPa MPa GPa bar mbar psi "
+    "mV V kV mA A kA W kW MW VA kVA Ω ohm µF "
+    "Hz kHz MHz rpm ms s min h "
+    "ml cl dl l L "
+    "K °C °F ° J kJ dB lm lx "
+    "MM CM KM KG BAR MBAR PSI KW KV MPA KPA HZ RPM ML"
+).split()
+_SHORT_UNIT_RX = re.compile(
+    r"(?<![A-Za-z0-9.,])(\d+(?:[.,]\d+)?)\s?("
+    + "|".join(sorted((re.escape(unit) for unit in _SHORT_UNITS), key=len, reverse=True))
+    + r")(?![A-Za-z0-9°])"
+)
 _NUMBER_RX = re.compile(r"\d+(?:[.,]\d+)*")
 _RUN_SPLIT_RX = re.compile(r"[\s\[\](){}\"'«»“”]+")
 _PLACEHOLDER_RX = re.compile(r"<x\s+id=|</x>", re.IGNORECASE)
@@ -66,7 +85,9 @@ def protected_tokens(visible: str | None) -> Counter:
       ("code", "H7/h6")      every space-separated run that has a digit and anything else:
                              codes (DEMO-001-A), sizes (Ø12, M8x1.25), scales (1:50),
                              tolerances (+0.1/-0.1, ±0,05)
-      ("unit", "5mm")        a number with its unit, spaces removed
+      ("unit", "5mm")        a number with its unit, spaces removed: the units the engine shields
+                             from the translator, and short symbols written as their standards
+                             write them (5 in, 24 V, 40 Nm, 3 kN)
       ("measure", "<>")      the dimension-measurement placeholder
     """
     text = visible or ""
@@ -77,8 +98,17 @@ def protected_tokens(visible: str | None) -> Counter:
         run = run.strip(_EDGE_PUNCTUATION)
         if any(ch.isdigit() for ch in run) and not _NUMBER_RX.fullmatch(run):
             tokens[("code", run)] += 1
+    covered = []
     for match in UNIT_TOKEN_RX.finditer(text):
         tokens[("unit", re.sub(r"\s+", "", match.group(0)))] += 1
+        covered.append(match.span())
+    for match in _SHORT_UNIT_RX.finditer(text):
+        unit = match.group(2)
+        if any(start < match.end() and match.start() < end for start, end in covered):
+            continue                    # already counted by the placeholder regex
+        if len(unit) == 1 and re.match(r"\s?\d", text[match.end():]):
+            continue                    # "3 A 5": a connector between two numbers, not a unit
+        tokens[("unit", match.group(1) + unit)] += 1
     measure = text.count("<>")
     if measure:
         tokens[("measure", "<>")] = measure
@@ -124,6 +154,7 @@ class _Report:
         self.violations: list[dict[str, Any]] = []
         self.counts = {check: 0 for check in CHECKS}
         self.warnings: list[str] = []
+        self.unverified = 0        # entities whose data could not be fingerprinted, so not compared
 
     def add(self, check: str, detail: str, key: tuple[str, str] | None = None,
             handle: str | None = None) -> None:
@@ -139,8 +170,12 @@ class _Report:
     def to_json(self, ran: Iterable[str]) -> dict[str, Any]:
         ran = list(ran)
         total = sum(self.counts.values())
+        # "passed" means every entity was compared. If some could not be fingerprinted the
+        # checks found nothing wrong in what they saw, but they did not see everything.
+        status = "failed" if total else ("passed_unverified" if self.unverified else "passed")
         return {
-            "status": "failed" if total else "passed",
+            "status": status,
+            "unverified_entities": self.unverified,
             "checks": [{"id": check, "critical": True, "passed": self.counts[check] == 0,
                         "violations": self.counts[check]} for check in ran],
             "violations_total": total,
@@ -150,7 +185,8 @@ class _Report:
 
 
 def validate(before, before_texts: dict, after, after_texts: dict, records: list,
-             saved=None) -> dict[str, Any]:
+             saved=None, baseline_objects: dict | None = None, saved_objects: dict | None = None,
+             raw_error: str | None = None) -> dict[str, Any]:
     """Run the postconditions.
 
     before        Inventory(doc, signatures=True) taken before the engine wrote anything
@@ -159,6 +195,10 @@ def validate(before, before_texts: dict, after, after_texts: dict, records: list
     after_texts   after.texts() captured before the document is saved
     records       the engine's LabelRecord list (its claim)
     saved         Inventory of the saved file read back from disk, or None to skip that check
+    baseline_objects, saved_objects
+                  dxf_raw.raw_fingerprints of the drawing saved unchanged and of the translated
+                  file: every object of the saved file is compared with the baseline by handle
+    raw_error     why those two could not be read (the result is then `passed_unverified`)
     """
     report = _Report()
     kinds = {slot.key: slot for slot in before.slots}
@@ -232,6 +272,7 @@ def validate(before, before_texts: dict, after, after_texts: dict, records: list
     if before.block_names != after.block_names:
         report.add("geometry_by_handle", "the set of blocks changed")
     if before.unsigned_count or after.unsigned_count:
+        report.unverified = max(before.unsigned_count, after.unsigned_count)
         report.warnings.append(
             f"{max(before.unsigned_count, after.unsigned_count)} entities could not be fingerprinted; "
             "their geometry was not compared")
@@ -246,7 +287,9 @@ def validate(before, before_texts: dict, after, after_texts: dict, records: list
         for key in saved_texts.keys() - after_texts.keys():
             report.add("saved_file_matches", f"label only in the saved file: {saved_texts[key]!r}", key)
         for key in after_texts.keys() & saved_texts.keys():
-            if after_texts[key] != saved_texts[key]:
+            # A DXF older than R2007 has a code page: ezdxf writes a character outside it as
+            # backslash-U+XXXX and reads it back that way. It is the same text.
+            if _decode_code_points(after_texts[key]) != _decode_code_points(saved_texts[key]):
                 report.add("saved_file_matches",
                            f"the saved file has {saved_texts[key]!r}, expected {after_texts[key]!r}", key)
         if saved.entity_count != after.entity_count:
@@ -254,7 +297,59 @@ def validate(before, before_texts: dict, after, after_texts: dict, records: list
                        f"the saved file has {saved.entity_count} entities, expected {after.entity_count}")
         if saved.block_names != after.block_names:
             report.add("saved_file_matches", "the saved file has a different set of blocks")
+        if baseline_objects is not None and saved_objects is not None:
+            _compare_saved_objects(report, baseline_objects, saved_objects, records)
+        elif raw_error:
+            report.unverified += 1
+            report.warnings.append(
+                f"the saved file could not be compared object by object ({raw_error})")
     return report.to_json(ran)
+
+
+def _compare_saved_objects(report: _Report, baseline: dict, saved: dict, records: list) -> None:
+    """Every object of the saved file against the drawing saved unchanged, by handle: tables,
+    blocks, entities and objects, all their tags except label text. An MTEXT may differ in its
+    height and width only as its record declares."""
+    declared = {record.handle: record.adjustments for record in records if record.adjustments}
+    for handle in baseline.keys() - saved.keys():
+        report.add("saved_file_matches", f"{baseline[handle][0]} missing in the saved file", handle=handle)
+    for handle in saved.keys() - baseline.keys():
+        report.add("saved_file_matches", f"{saved[handle][0]} only in the saved file", handle=handle)
+    for handle in baseline.keys() & saved.keys():
+        kind_before, digest_before, extra_before = baseline[handle]
+        kind_after, digest_after, extra_after = saved[handle]
+        if kind_before != kind_after:
+            report.add("saved_file_matches",
+                       f"object type in the saved file is {kind_after}, was {kind_before}", handle=handle)
+        elif digest_before != digest_after:
+            report.add("saved_file_matches",
+                       f"{kind_before}: the saved file differs from the original in data other "
+                       f"than the label text", handle=handle)
+        elif extra_before != extra_after:
+            claims = declared.get(handle) or {}
+            for name, old, new in zip(("char_height", "width"), extra_before, extra_after):
+                claim = claims.get(name)
+                if not _same_number(old, new) and not (
+                        claim and _same_number(claim[0], old) and _same_number(claim[1], new)):
+                    report.add("saved_file_matches",
+                               f"{kind_before}: {name} in the saved file is {new!r}, was {old!r}, "
+                               f"and the record does not declare it", handle=handle)
+
+
+def _same_number(first, second) -> bool:
+    """Equal as written in a DXF file (None and 0 both mean 'not set')."""
+    first, second = first or 0.0, second or 0.0
+    return abs(first - second) <= 1e-9 * max(1.0, abs(first), abs(second))
+
+
+_CODE_POINT_RX = re.compile(r"\\U\+([0-9A-Fa-f]{4})")
+
+
+def _decode_code_points(text: str | None) -> str | None:
+    """Text with every backslash-U+XXXX written as the character it stands for."""
+    if not text or "\\U+" not in text:
+        return text
+    return _CODE_POINT_RX.sub(lambda match: chr(int(match.group(1), 16)), text)
 
 
 def _undeclared_adjustment(before: tuple, after: tuple, declared: dict | None) -> str | None:

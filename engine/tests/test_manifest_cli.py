@@ -137,9 +137,47 @@ def test_failed_label_is_announced():
     print("  [PASS] a translator that adds a number: 2 labels failed, drawing delivered, WARNING on stderr")
 
 
+def test_a_target_deepl_would_refuse_stops_before_any_work():
+    """`--target EN` (DeepL wants EN-GB or EN-US) used to start, send every label and fail with
+    DeepL's error. It stops at once, with the words the web app uses."""
+    cases = {"EN": "EN needs a region as a target language: use EN-GB or EN-US.",
+             "pt": "PT needs a region as a target language: use PT-PT or PT-BR.",
+             "german": "target_lang must be a language code such as DE, FR or EN-GB."}
+    with tempfile.TemporaryDirectory() as tmp:
+        for target, message in cases.items():
+            out = Path(tmp) / f"out_{target}.dxf"
+            r = _cli(str(PIECE), "--target", target, "-o", str(out))
+            assert r.returncode == 1 and r.stdout.strip() == "", (target, r.returncode, r.stdout[:200])
+            assert f"ERROR: {message}" in r.stderr, (target, r.stderr[-300:])
+        assert list(Path(tmp).iterdir()) == [], "something was written for a refused target"
+        ok = _cli(str(PIECE), "--target", "en-gb", "-o", str(Path(tmp) / "out.dxf"))
+        assert ok.returncode == 0 and json.loads(ok.stdout)["target_lang"] == "EN-GB", ok.stderr[-300:]
+    print("  [PASS] --target EN, pt, german: one ERROR line, exit 1, nothing written; en-gb works")
+
+
+def test_require_complete_fails_an_unattended_run_that_is_not_complete():
+    with tempfile.TemporaryDirectory() as tmp:
+        # demo_piece_es has a label to review (a flattened stacked tolerance)
+        out = Path(tmp) / "piece_DE.dxf"
+        r = _cli(str(PIECE), "--target", "DE", "-o", str(out), "--require-complete")
+        summary = json.loads(r.stdout)
+        assert r.returncode == 4 and summary["ok"] is True and out.is_file(), (r.returncode, r.stderr[-300:])
+        assert "ERROR: --require-complete: the drawing was delivered but is not complete (coverage needs_review" in r.stderr
+        # without the flag the same run exits 0
+        assert _cli(str(PIECE), "--target", "DE", "-o", str(Path(tmp) / "again_DE.dxf")).returncode == 0
+        # a drawing whose labels are all translated passes with the flag
+        leader = REPO / "public_corpus" / "web" / "leader-2018.dxf"
+        ok = _cli(str(leader), "--target", "DE", "-o", str(Path(tmp) / "leader_DE.dxf"), "--require-complete")
+        assert ok.returncode == 0 and json.loads(ok.stdout)["coverage"] == "complete", ok.stderr[-300:]
+    print("  [PASS] --require-complete: exit 4 when a label is to review (drawing still delivered), "
+          "exit 0 when coverage is complete; without the flag exit 0")
+
+
 if __name__ == "__main__":
     import traceback
-    tests = [test_manifest_is_written_next_to_the_output_by_default,
+    tests = [test_a_target_deepl_would_refuse_stops_before_any_work,
+             test_require_complete_fails_an_unattended_run_that_is_not_complete,
+             test_manifest_is_written_next_to_the_output_by_default,
              test_manifest_option_and_clean_run_without_warning,
              test_rejected_delivery_exits_3_and_writes_no_output, test_failed_label_is_announced]
     failed = 0

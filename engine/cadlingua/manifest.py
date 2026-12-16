@@ -36,6 +36,13 @@ REVIEW_WHEN_KEPT = frozenset({
     "short_uppercase_word",    # EJE, TAPA, PUMP: 3-4 capitals are kept as if they were codes
     "short_label",             # Nº 5, S/N: fewer than 3 letters and not mostly digits
     "cad_escape_with_text",    # %%U TITLE: the whole label is kept because of the escape
+    "already_in_target_language",  # one word from the English list and none from the Spanish one:
+                                   # "Gas inerte" reads as English to that rule
+})
+
+# A kept label that is not preserved on purpose: text the engine cannot handle at all.
+UNSUPPORTED_WHEN_KEPT = frozenset({
+    "unsupported_script",      # words in Cyrillic, Greek, CJK...: the classifier only knows Latin
 })
 
 
@@ -138,23 +145,30 @@ def sha256_of(path: str | Path) -> str | None:
 
 def build_manifest(*, records: list[LabelRecord], inventory, input_path, output_path,
                    target_lang: str | None, demo: bool, engine_version: str,
-                   validation: dict | None, delivered: bool) -> dict[str, Any]:
+                   validation: dict | None, delivered: bool,
+                   delivery: str | None = None, input_sha256: str | None = None) -> dict[str, Any]:
+    """`delivery` is "delivered", "rejected" (a check before delivery failed) or "aborted"
+    (the translator failed for every label, so nothing was written)."""
     counts = count_states(records)
     unreadable = sum(1 for record in records if record.original is None)
     return {
         "schema": SCHEMA,
         "engine_version": engine_version,
-        "input": {"path": str(input_path), "sha256": sha256_of(input_path)},
+        # the hash taken before the engine wrote anything, when the caller has it
+        "input": {"path": str(input_path), "sha256": input_sha256 or sha256_of(input_path)},
         "output": ({"path": str(output_path), "sha256": sha256_of(output_path)}
                    if delivered else None),
         "target_lang": target_lang,
         "demo": bool(demo),
-        "delivery": "delivered" if delivered else "rejected",
+        "delivery": delivery or ("delivered" if delivered else "rejected"),
         "coverage": coverage(counts, unreadable),
         "counts": counts,
         "reasons": count_reasons(records),
         "safety_labels": sum(1 for record in records if record.safety),
         "unreadable_entities": unreadable,
+        # Proxy objects that are not drawn (OBJECTS section): data of another application that
+        # cannot be read. They are not labels, so they do not change `coverage`; they are named.
+        "unreadable_objects": list(getattr(inventory, "unreadable_objects", ())),
         "entities_scanned": inventory.entity_count,
         "empty_text_entities": inventory.empty_text_count,
         "dimensions_without_override": inventory.dimension_without_override_count,
@@ -171,6 +185,7 @@ def summary_of(manifest: dict[str, Any]) -> dict[str, Any]:
         "coverage": manifest["coverage"],
         "delivery": manifest["delivery"],
         "validation": validation.get("status", "not_run"),
+        "unverified_entities": validation.get("unverified_entities", 0),
         "violations": [v.get("check") for v in validation.get("violations", [])],
     }
 

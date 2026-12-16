@@ -30,7 +30,8 @@ sys.path.insert(0, str(ROOT))
 from cadlingua.demo import DemoResult, DemoTranslator  # noqa: E402
 from cadlingua.inventory import Inventory  # noqa: E402
 from cadlingua.manifest import LabelRecord  # noqa: E402
-from cadlingua.postconditions import CHECKS, DeliveryRejected, protected_tokens, validate  # noqa: E402
+from cadlingua.postconditions import (CHECKS, DeliveryRejected, _decode_code_points,  # noqa: E402
+                                      protected_tokens, validate)
 from test_inventory import CORPUS, build_everything, make_engine  # noqa: E402
 
 
@@ -174,10 +175,13 @@ def test_validator_jumps_when_geometry_moves():
     with tmp:
         manifest = exc.manifest
         assert manifest["delivery"] == "rejected" and not out.exists()
-        assert _failed_checks(manifest) == {"geometry_by_handle"}, _failed_checks(manifest)
-        violation = manifest["validation"]["violations"][0]
-        assert violation["detail"].startswith("LINE:") and violation["handle"], violation
-    print("  [PASS] translator moves a LINE end point: REJECTED by geometry_by_handle, handle named")
+        # seen twice: in memory, and in the saved file compared with the drawing saved unchanged
+        assert _failed_checks(manifest) == {"geometry_by_handle", "saved_file_matches"}, _failed_checks(manifest)
+        violations = manifest["validation"]["violations"]
+        assert all(v["detail"].startswith("LINE:") for v in violations), violations
+        assert len({v["handle"] for v in violations}) == 1 and violations[0]["handle"], violations
+    print("  [PASS] translator moves a LINE end point: REJECTED by geometry_by_handle and by "
+          "saved_file_matches, same handle named")
 
 
 def test_validator_jumps_when_the_saved_file_differs():
@@ -199,6 +203,43 @@ def test_validator_jumps_when_the_saved_file_differs():
             assert _failed_checks(exc.manifest) == {"saved_file_matches"}, _failed_checks(exc.manifest)
             assert not out.exists()
     print("  [PASS] the file on disk differs from what was validated: REJECTED by saved_file_matches")
+
+
+def test_validator_jumps_when_the_saved_file_has_other_geometry_or_tables():
+    """The in-memory checks cannot see what changes while the file is written. The saved file is
+    read tag by tag and compared, by handle, with the drawing saved unchanged."""
+    def move_line(doc):
+        doc.modelspace().query("LINE").first.dxf.end = (999, 999)
+
+    def recolour_layer(doc):
+        doc.layers.get("0").dxf.color = 3            # not an entity: an entry of the LAYER table
+
+    def drop_a_text(doc):
+        doc.modelspace().delete_entity(doc.modelspace().query("LINE").first)
+
+    for change, expected in ((move_line, "LINE: the saved file differs"), (recolour_layer, "LAYER: the saved file differs"),
+                             (drop_a_text, "LINE missing in the saved file")):
+        class BadSave(type(make_engine())):
+            def _save_document(self, doc, path, change=change):
+                change(doc)
+                super()._save_document(doc, path)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
+            _drawing(src)
+            engine = BadSave({"deepl_api_key": "demo", "target_lang": "DE", "source_lang": "ES",
+                              "use_glossaries": False, "disable_langdetect": True})
+            engine.translator = DemoTranslator()
+            try:
+                engine.translate_document(src, out)
+                raise AssertionError(f"the validator did not jump: {change.__name__}")
+            except DeliveryRejected as exc:
+                assert _failed_checks(exc.manifest) == {"saved_file_matches"}, (change.__name__, _failed_checks(exc.manifest))
+                details = [v["detail"] for v in exc.manifest["validation"]["violations"]]
+                assert any(expected in detail for detail in details), (change.__name__, details)
+                assert not out.exists() and not list(Path(tmp).glob("*.tmp")), list(Path(tmp).iterdir())
+    print("  [PASS] changed while saving (a LINE moved, a LAYER recoloured, an entity dropped): "
+          "REJECTED by saved_file_matches, no temporary file left")
 
 
 def _record(slot, original, final, state="translated", action="translated", **extra) -> LabelRecord:
@@ -274,12 +315,106 @@ def test_protected_tokens():
     print("  [PASS] protected tokens: numbers, codes, units, tolerances and <> as a multiset")
 
 
+def test_short_units_next_to_a_number_are_protected():
+    """`LENGTH 5 in` -> `LÄNGE 5 en` was accepted: only the units the engine shields were compared."""
+    from cadlingua.postconditions import label_problem
+
+    def problem(before, after):
+        return label_problem(before, after, before, after)
+
+    changed = [("LENGTH 5 in", "LÄNGE 5 en"), ("PAR 40 Nm", "DREHMOMENT 40 nm"), ("FUERZA 3 kN", "KRAFT 3 KN"),
+               ("TENSION 24 V", "SPANNUNG 24 W"), ("CAPACIDAD 5 l", "INHALT 5 L"), ("GIRO 90°", "DREHUNG 90")]
+    for before, after in changed:
+        found = problem(before, after)
+        assert found and found[0] == "protected_token_changed", (before, after, found)
+    assert "unit '5in'" in problem("LENGTH 5 in", "LÄNGE 5 en")[1]
+
+    kept = [("LENGTH 5 in", "LÄNGE 5 in"), ("TENSION 24 V MAX", "MAX. SPANNUNG 24 V"),
+            ("HOJA 1 DE 2", "BLATT 1 VON 2"),            # a word after a number is not a unit
+            ("DE 3 A 5 MM", "VON 3 BIS 5 MM"),           # "A" between two numbers is "to"
+            ("2 tornillos y 3 tuercas", "2 Schrauben und 3 Muttern"),
+            ("PRESION 10 bar", "DRUCK 10 bar")]
+    for before, after in kept:
+        assert problem(before, after) is None, (before, after, problem(before, after))
+    assert protected_tokens("PRESION 10 bar")[("unit", "10bar")] == 1          # counted once, not twice
+    print("  [PASS] 5 in -> 5 en, 40 Nm -> 40 nm, 3 kN -> 3 KN, 24 V -> 24 W, 5 l -> 5 L, 90° -> 90: "
+          "protected_token_changed; '1 DE 2' -> '1 VON 2' and '3 A 5' -> '3 BIS 5' are free to change")
+
+
+class _Polish(DemoTranslator):
+    """Answers with characters that a DXF older than R2007 (code page 1252) cannot hold."""
+
+    TEXT = "Zbiornik dźwigni łącznik"
+
+    def translate_text(self, text, target_lang="PL", **kwargs):
+        return DemoResult(self.TEXT)
+
+
+def test_characters_outside_the_code_page_are_not_a_mismatch():
+    """In a DXF older than R2007 ezdxf writes such a character as backslash-U+XXXX and reads it
+    back that way. The saved-file check compared it literally and rejected a correct drawing."""
+    for version in ("R2000", "R2004", "R2007", "R2018"):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
+            doc = ezdxf.new(version, setup=True)
+            doc.modelspace().add_text("DEPOSITO DE PALANCA")
+            doc.saveas(str(src))
+            engine = make_engine(translator=_Polish())
+            engine.translate_document(src, out)             # used to raise DeliveryRejected on R2000/R2004
+            assert engine.manifest["validation"]["status"] == "passed", (version, engine.manifest["validation"])
+            assert engine.manifest["labels"][0]["final"] == _Polish.TEXT
+            raw = out.read_bytes()
+            saved = ezdxf.readfile(str(out)).modelspace().query("TEXT").first.dxf.text
+            if version in ("R2000", "R2004"):
+                assert b"U+017A" in raw.upper() and "U+" in saved, version     # written as code points
+            else:
+                assert saved == _Polish.TEXT, (version, saved)
+            assert _decode_code_points(saved) == _Polish.TEXT, (version, saved)
+    print("  [PASS] Polish answer on R2000, R2004, R2007 and R2018: delivered; on the old versions the file "
+          "holds the characters as code points and the check reads them as the same text")
+
+
+def test_entities_that_cannot_be_fingerprinted_are_not_a_plain_pass():
+    """If the data of some entities cannot be read for the comparison, the checks did not see
+    everything: the status is `passed_unverified`, with the number, never `passed`."""
+    from cadlingua import inventory, runtime
+    real_tags = inventory._tags
+
+    def no_tags_for_lines(entity):
+        return None if entity.dxftype() == "LINE" else real_tags(entity)
+
+    inventory._tags = no_tags_for_lines
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
+            _drawing(src)                                    # five TEXT and one LINE
+            engine = make_engine()
+            engine.translate_document(src, out)
+            validation = engine.manifest["validation"]
+            assert validation["status"] == "passed_unverified", validation["status"]
+            assert validation["unverified_entities"] == 1 and validation["violations_total"] == 0, validation
+            assert "could not be fingerprinted" in validation["warnings"][0]
+            assert engine.manifest["delivery"] == "delivered" and out.is_file()
+            summary = runtime.translate_file(src, Path(tmp) / "o2.dxf", {
+                "deepl_api_key": "demo", "target_lang": "DE", "source_lang": "ES", "use_glossaries": False,
+                "disable_langdetect": True, "demo": True})
+            assert (summary["validation"], summary["unverified_entities"]) == ("passed_unverified", 1), summary
+    finally:
+        inventory._tags = real_tags
+    print("  [PASS] one entity that cannot be fingerprinted: validation passed_unverified (1), delivered, "
+          "said in the manifest and the summary")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_clean_runs_pass_every_check, test_a_bad_answer_costs_one_label_not_the_drawing,
+             test_entities_that_cannot_be_fingerprinted_are_not_a_plain_pass,
+             test_characters_outside_the_code_page_are_not_a_mismatch,
              test_validator_jumps_when_a_dimension_is_touched, test_validator_jumps_when_geometry_moves,
-             test_validator_jumps_when_the_saved_file_differs, test_each_check_catches_its_own_violation,
-             test_protected_tokens]
+             test_validator_jumps_when_the_saved_file_differs,
+             test_validator_jumps_when_the_saved_file_has_other_geometry_or_tables,
+             test_each_check_catches_its_own_violation,
+             test_protected_tokens, test_short_units_next_to_a_number_are_protected]
     failed = 0
     for fn in tests:
         try:

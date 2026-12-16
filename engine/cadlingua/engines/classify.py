@@ -1,6 +1,7 @@
 """Deciding whether a label is translated or kept (and why), and guessing its source language."""
 import logging
 import re
+import unicodedata
 
 logger = logging.getLogger(__name__)
 
@@ -11,6 +12,27 @@ class ClassifyMixin:
         return self._classify_text(text)[0]
 
     _CAD_ESCAPE_RX = re.compile(r"%%[CcDdPpUuOo]")
+
+    # Scripts where one character is already a word.
+    _ONE_CHARACTER_WORD_SCRIPTS = ("CJK", "HIRAGANA", "KATAKANA", "HANGUL")
+
+    @classmethod
+    def _has_word_in_another_script(cls, text):
+        """True if `text` holds a word written in a non-Latin script: two letters in a row
+        (one is enough in CJK, kana or hangul). A lone Greek letter (a symbol such as an ohm
+        or a phi before a diameter) is not a word."""
+        run = 0
+        for char in text:
+            name = unicodedata.name(char, "") if char.isalpha() else ""
+            if not name or name.startswith("LATIN"):
+                run = 0
+                continue
+            if name.startswith(cls._ONE_CHARACTER_WORD_SCRIPTS):
+                return True
+            run += 1
+            if run >= 2:
+                return True
+        return False
 
     def _classify_text(self, text):
         """(translate?, reason). The reason is what the manifest reports for a kept label."""
@@ -41,6 +63,10 @@ class ClassifyMixin:
 
         letters = re.findall(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+", normalized)
         if not letters:
+            # No Latin letter. Words in another script (Cyrillic, Greek, CJK...) are text the
+            # engine does not handle: say so, instead of calling the label "no letters".
+            if self._has_word_in_another_script(normalized):
+                return False, "unsupported_script"
             return False, "no_letters"
 
         en_hits = sum(1 for word in (w.lower() for w in letters) if word in self._merged_en_stopwords())
@@ -49,6 +75,10 @@ class ClassifyMixin:
             if self._target_is_english():
                 return False, "already_in_target_language"
             return True, "translatable"
+        if es_hits > 0 and en_hits == 0 and self._target_is_spanish():
+            # The same rule for the other language the classifier knows: a Spanish label is
+            # not sent to be translated into Spanish.
+            return False, "already_in_target_language"
 
         alpha_count = sum(1 for char in normalized if char.isalpha())
         digit_count = sum(1 for char in normalized if char.isdigit())
@@ -124,6 +154,10 @@ class ClassifyMixin:
         config = getattr(self, "config", {}) or {}
         target_lang = str(config.get("target_lang", "EN-GB")).upper()
         return target_lang.startswith("EN")
+
+    def _target_is_spanish(self):
+        config = getattr(self, "config", {}) or {}
+        return str(config.get("target_lang", "EN-GB")).upper().startswith("ES")
 
     def _normalize_for_classification(self, text):
         normalized = text.strip()

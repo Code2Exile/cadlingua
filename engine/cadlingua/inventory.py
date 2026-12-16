@@ -159,6 +159,7 @@ class Inventory:
         self.block_names: list[str] = []
         # Legacy gap counters (kept for the old summary keys and headers).
         self.proxy_entity_count = 0
+        self.unreadable_objects: list[dict] = []    # proxies outside the blocks (OBJECTS section)
         self.proxy_layers: set[str] = set()
         self.anonymous_block_text_count = 0
         self.gdt_lossy_count = 0
@@ -188,10 +189,16 @@ class Inventory:
             for entity in block:
                 self._visit(entity, container, kind, legacy_gap)
         # Proxy objects live outside the blocks (OBJECTS section): count them from the database.
+        # The ones drawn in a block already have a slot; the rest are listed by handle, so the
+        # counter never names something the manifest does not show.
+        drawn = {slot.handle for slot in self.slots if slot.entity_type in PROXY_TYPES}
         try:
             for entity in doc.entitydb.values():
                 if entity.dxftype() in PROXY_TYPES:
                     self.proxy_entity_count += 1
+                    handle = str(entity.dxf.get("handle", "") or "")
+                    if handle not in drawn:
+                        self.unreadable_objects.append({"handle": handle, "type": entity.dxftype()})
                     layer = entity.dxf.get("layer", None) if hasattr(entity, "dxf") else None
                     if layer:
                         self.proxy_layers.add(str(layer))

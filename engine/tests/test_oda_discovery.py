@@ -25,11 +25,14 @@ sys.path.insert(0, str(ROOT))
 
 from cadlingua import oda  # noqa: E402
 
-FAKE_PY = r'''import sys
+FAKE_PY = r'''import os
+import sys
 from pathlib import Path
 # A fake "DWG" is DXF text behind a one-line header, so ezdxf cannot read it as DXF (like a real DWG).
 HEADER = b"FAKEDWG\n"
 src, dst, _version, kind = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4].upper()
+if kind == "DWG" and os.environ.get("FAKE_ODA_FAILS_BACK"):
+    sys.exit(1)            # a converter that reads the DWG but cannot write one back
 for f in src.iterdir():
     data = f.read_bytes()
     if kind == "DXF":      # DWG -> DXF
@@ -159,6 +162,32 @@ def test_dwg_summary_counts_gaps_of_the_converted_dxf():
     print(f"  [PASS] .dwg summary carries the gap counters (anonymous_block_text_count={summary['anonymous_block_text_count']})")
 
 
+def test_failed_conversion_back_names_the_file_that_exists():
+    """If the converter cannot write the DWG back, the translation is kept as DXF. The summary
+    used to say ok, exit 0, and name the .dwg that was never written."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        exe = _make_fake_oda(tmp / "oda")
+        dwg = tmp / "piece.dwg"
+        dwg.write_bytes(b"FAKEDWG\n" + (REPO / "public_corpus" / "demo_piece_es.dxf").read_bytes())
+        out = tmp / "piece_DE.dwg"
+        r = subprocess.run([sys.executable, "-m", "cadlingua.cli", str(dwg), "--target", "DE", "-o", str(out)],
+                           cwd=ROOT, env=_clean_env(ENGINE_DEMO="1", FAKE_ODA_FAILS_BACK="1", **{oda.ENV_VAR: str(exe)}),
+                           capture_output=True, text=True, timeout=180)
+        assert r.returncode == 1, (r.returncode, r.stderr[-500:])
+        summary = json.loads(r.stdout)
+        kept = tmp / "piece_DE.dxf"
+        assert summary["ok"] is False and summary["output"] == str(kept), summary
+        assert not out.exists() and kept.is_file(), sorted(p.name for p in tmp.iterdir())
+        assert "could not be converted back to DWG" in summary["error"] and "piece_DE.dxf" in summary["error"]
+        assert "ERROR: The translated drawing could not be converted back to DWG" in r.stderr, r.stderr[-400:]
+        assert "[DE] CHAPA DE ACERO" in kept.read_text(encoding="utf-8", errors="ignore")
+        manifest = json.loads(Path(summary["manifest"]).read_text(encoding="utf-8"))
+        assert manifest["output"]["path"] == str(kept) and manifest["delivery"] == "delivered", manifest["output"]
+    print("  [PASS] conversion back to DWG fails: exit 1, ok false, the summary and the manifest name "
+          "the .dxf that exists, one ERROR line")
+
+
 def test_missing_oda_gives_one_actionable_line():
     with tempfile.TemporaryDirectory() as tmp:
         dwg = Path(tmp) / "x.dwg"
@@ -178,6 +207,7 @@ if __name__ == "__main__":
     import traceback
     tests = [test_env_var_file_and_folder, test_install_folders_newest_version_wins, test_path_lookup,
              test_dwg_round_trip_keeps_stdout_json, test_dwg_summary_counts_gaps_of_the_converted_dxf,
+             test_failed_conversion_back_names_the_file_that_exists,
              test_missing_oda_gives_one_actionable_line]
     failed = 0
     for fn in tests:
