@@ -33,7 +33,7 @@ git clone https://github.com/Code2Exile/cadlingua.git
 cd cadlingua
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate · Git Bash: source .venv/Scripts/activate
-pip install -r requirements.txt
+pip install ".[web]"                # the package and the web app's dependencies
 
 DEEPL_API_KEY=your-key uvicorn app.main:app --app-dir backend --port 8000
 # Windows PowerShell: $env:DEEPL_API_KEY="your-key"; uvicorn app.main:app --app-dir backend --port 8000
@@ -61,8 +61,9 @@ counted by state (`labels`), a verdict (`coverage`), the result of the checks ru
 counters (`translated_count`, `skipped_count`, `failed_count`, `proxy_entity_count`,
 `anonymous_block_text_count`, `gdt_lossy_count`) are still there.
 
-To have a `cadlingua` command anywhere, install the engine as a package (`pip install .` from the
-repository; it installs the engine and its three dependencies, not the web app):
+The web app imports `cadlingua` as an installed package, so the install above is not optional.
+`pip install .` alone gives the engine, its three dependencies and a `cadlingua` command anywhere,
+without the web app (`.[web]` adds FastAPI and uvicorn):
 
 ```bash
 pip install .
@@ -272,7 +273,7 @@ terminology and `glossary_active` is `false` in the summary.
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt     # the runtime requirements plus pytest
+pip install -r requirements-dev.txt     # this checkout as an editable package, with the web extra, plus pytest
 python run_tests.py                     # all the offline tests, no key and no network needed
 ```
 

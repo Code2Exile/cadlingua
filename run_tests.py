@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the whole offline test suite (no DeepL key, no network).
 
-    pip install -r requirements-dev.txt     # the runtime requirements plus pytest
+    pip install -r requirements-dev.txt     # the package from this checkout (editable, with the web extra) plus pytest
     python run_tests.py
 
 It runs pytest over backend/tests, trust/tests and engine/tests (configured in pyproject.toml) and

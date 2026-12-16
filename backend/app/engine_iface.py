@@ -77,10 +77,6 @@ class RealEngineAdapter:
         self.demo = demo
         self.mock_mode = demo
         import os
-        import sys
-        engine_dir = Path(__file__).resolve().parents[2] / "engine"
-        if str(engine_dir) not in sys.path:
-            sys.path.insert(0, str(engine_dir))
         from cadlingua.engines.dxf_translator import DWGDXFTranslator  # noqa: F401  (fail fast)
         from cadlingua.demo import DemoTranslator
         self._demo_cls = DemoTranslator
@@ -148,7 +144,7 @@ def build_engine(settings) -> TranslatorEngine:
         return LocalMockEngine()
     if getattr(settings, "demo", False):
         return RealEngineAdapter(settings, demo=True)
-    adapter = RealEngineAdapter(settings)  # puts engine/ on sys.path
+    adapter = RealEngineAdapter(settings)
     from cadlingua.keycheck import key_problem
     problem = key_problem(getattr(settings, "deepl_api_key", ""))
     if problem:

@@ -7,10 +7,14 @@ on its own as a script (`python engine/tests/test_inventory.py`) without any of 
 """
 from __future__ import annotations
 
+import importlib.util
 import logging
 import os
+from pathlib import Path
 
 import pytest
+
+_ENGINE = Path(__file__).resolve().parent / "engine"
 
 _OFFLINE = {"ENGINE_MOCK": "1", "PYTHONIOENCODING": "utf-8"}
 _CLEARED = ("DEEPL_API_KEY", "ENGINE_DEMO", "DOMAIN_PACK", "CADLINGUA_CONFIG")
@@ -20,6 +24,30 @@ _CLEARED = ("DEEPL_API_KEY", "ENGINE_DEMO", "DOMAIN_PACK", "CADLINGUA_CONFIG")
 os.environ.update(_OFFLINE)
 for _name in _CLEARED:
     os.environ.pop(_name, None)
+
+
+def cadlingua_install_problem() -> str | None:
+    """None when `cadlingua` resolves to this checkout's engine/ folder; else what to run.
+
+    The backend imports the package like any other (it no longer edits sys.path), so the suite needs it
+    installed from this checkout in editable mode. A copy installed from somewhere else, or an old
+    non-editable one, would test different code from the one in the working tree."""
+    try:
+        spec = importlib.util.find_spec("cadlingua")
+    except (ImportError, ValueError):
+        spec = None
+    origin = Path(spec.origin).resolve() if spec and spec.origin else None
+    if origin is not None and _ENGINE.resolve() in origin.parents:
+        return None
+    where = f"found at {origin}" if origin else "not installed"
+    return (f"The cadlingua package is {where}, not from this checkout ({_ENGINE}). "
+            "Install it in editable mode first:  pip install -r requirements-dev.txt")
+
+
+def pytest_configure(config):
+    problem = cadlingua_install_problem()
+    if problem:
+        pytest.exit(problem, returncode=2)
 
 
 @pytest.fixture(autouse=True)

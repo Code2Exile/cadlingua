@@ -1,4 +1,7 @@
-# Tools for running the tests and CI, on top of the runtime requirements.
-# `python run_tests.py` runs pytest (configured in pyproject.toml) and the whole-run checks.
--r requirements.txt
+# Tools for running the tests and CI. One command sets up a checkout for development:
+#     pip install -r requirements-dev.txt
+# It installs the package from this checkout in editable mode, with the web extra (FastAPI, uvicorn):
+# the backend imports `cadlingua` like any other package. `python run_tests.py` runs pytest
+# (configured in pyproject.toml) and the whole-run checks.
+-e .[web]
 pytest==9.1.1

@@ -8,9 +8,12 @@ pull requests are the most useful contributions.
 1. Run the offline suite. It needs no DeepL key and no network:
 
    ```bash
-   pip install -r requirements-dev.txt     # once: the runtime requirements plus pytest
+   pip install -r requirements-dev.txt     # once: this checkout as an editable package (with the web extra) plus pytest
    python run_tests.py                     # every test file must pass: "N/N test files passed"
    ```
+
+   The web app imports `cadlingua` as an installed package and does not edit `sys.path`, so the suite needs that
+   editable install: without it (or with a copy installed from elsewhere) `python run_tests.py` stops at once and says so.
 
 2. Add a test next to the code you change (`engine/tests/`, `backend/tests/`, `trust/tests/`).
    Write plain `test_*` functions that `assert`; pytest collects them (`python -m pytest path/to/test_file.py`

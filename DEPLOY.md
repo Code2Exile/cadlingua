@@ -18,12 +18,12 @@ Three ways to run it, from simplest to a public server. All of them use the same
 ```bash
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install ".[web]"                # installs the cadlingua package the web app imports, and its dependencies
 cp .env.example .env                 # then put your DeepL key in .env
 uvicorn app.main:app --app-dir backend --port 8000 --env-file .env
 ```
 
-Open http://127.0.0.1:8000. Check it with `pip install -r requirements-dev.txt` and `python run_tests.py` (no key needed).
+Open http://127.0.0.1:8000. Check it with `pip install -r requirements-dev.txt` (the checkout as an editable package, plus pytest) and `python run_tests.py` (no key needed).
 
 ## 2. Docker
 

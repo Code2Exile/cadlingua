@@ -6,11 +6,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+# The backend imports `cadlingua` as an installed package: install it with the web extra.
+COPY pyproject.toml README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
+COPY engine/cadlingua/ engine/cadlingua/
+RUN pip install ".[web]"
 
 COPY backend/ backend/
-COPY engine/cadlingua/ engine/cadlingua/
 COPY engine/domains/ engine/domains/
 
 RUN useradd --create-home --uid 10001 cadlingua && chown -R cadlingua /app

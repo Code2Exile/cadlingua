@@ -33,14 +33,12 @@ from app import security
 # Report surface of /api/translate: label counts by state and a verdict, from the manifest.
 from app.engine_iface import manifest_bundle, report_headers
 
-# Path-guarded until the engine is installed as a package.
-import sys as _sys
-
-_ENGINE_DIR = Path(__file__).resolve().parents[2] / "engine"
-if str(_ENGINE_DIR) not in _sys.path:
-    _sys.path.insert(0, str(_ENGINE_DIR))
-
-from cadlingua import __version__ as APP_VERSION  # noqa: E402  the engine package owns the version
+try:
+    from cadlingua import __version__ as APP_VERSION   # the engine package owns the version
+except ImportError as _exc:                             # not installed: say what to run, once
+    raise RuntimeError(
+        "The cadlingua package is not installed in this Python environment. "
+        "From the repository run: pip install \".[web]\"") from _exc
 
 settings = Settings.from_env()
 

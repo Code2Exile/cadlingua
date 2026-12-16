@@ -41,6 +41,13 @@ All notable changes to this project are documented here. The format follows
   response header is gone too; glossaries come from `GLOSSARY_<SRC>_<TGT>`. The CSP no longer allows Supabase.
 
 ### Changed
+- The web app imports `cadlingua` as an installed package and no longer edits `sys.path`
+  (`backend/app/main.py`, `engine_iface.py`). To run it: `pip install ".[web]"` (README, DEPLOY.md and the
+  Dockerfile do that; before, `pip install -r requirements.txt` and starting from the repository was enough).
+  For development, `pip install -r requirements-dev.txt` installs this checkout in editable mode with the web
+  extra plus pytest; CI does the same, and `python run_tests.py` stops with that instruction if `cadlingua` is
+  missing or comes from somewhere else. Without the package the app says `pip install ".[web]"` instead of a
+  bare ImportError. A test fails if the backend touches `sys.path` again.
 - The tests run with pytest (`pytest==9.1.1` in `requirements-dev.txt`, configured in
   `pyproject.toml`). `python run_tests.py` is still the one command: it runs pytest over the 23 test
   files (99 tests, the same 99 the files ran as scripts) and then four whole-run checks, and
