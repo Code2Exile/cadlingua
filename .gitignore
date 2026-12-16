@@ -13,8 +13,10 @@
 **/domains/private_*.json
 
 # Drawings: never commit real ones. Only the synthetic/demo corpora are versioned.
+# A manifest quotes every label of a drawing, so it is as private as the drawing.
 *.dwg
 *.dxf
+*.manifest.json
 !engine/demo_corpus/*.dxf
 !public_corpus/*.dxf
 !public_corpus/ezdxf_mit/*.dxf

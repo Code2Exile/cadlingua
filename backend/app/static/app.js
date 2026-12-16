@@ -8,13 +8,17 @@ fetch("/api/health").then(r => r.json()).then(h => {
 }).catch(() => { $("meta").textContent = "API not reachable."; });
 
 var ROWS = [
-  ["X-Translated-Count", "Labels translated"],
-  ["X-Skipped-Count", "Labels kept as-is (codes, dimensions, already in target)"],
-  ["X-Failed-Count", "Labels that failed", true],
-  ["X-Anon-Block-Count", "Text inside table/dimension blocks (not processed)", true],
+  ["X-Translated-Count", "Labels written by the translator"],
+  ["X-Labels-Total", "Labels found in the drawing"],
+  ["X-Labels-Translated", "Translated"],
+  ["X-Labels-Preserved", "Kept on purpose (numbers, codes, scales)"],
+  ["X-Labels-Needs-Review", "To review (short labels, *U blocks, tolerances, safety text)", true],
+  ["X-Labels-Unsupported", "Not translated: unsupported (tables, dimension blocks, proxies)", true],
+  ["X-Labels-Failed", "Not translated: failed", true],
   ["X-Gdt-Lossy-Count", "GD&T stacks to verify by hand", true],
   ["X-Proxy-Entity-Count", "Proxy entities (text not readable)", true],
-  ["X-Completeness", "Completeness"],
+  ["X-Coverage", "Coverage"],
+  ["X-Validation", "Checks before delivery"],
 ];
 
 $("form").addEventListener("submit", async (ev) => {

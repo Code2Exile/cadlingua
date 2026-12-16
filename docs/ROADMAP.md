@@ -6,7 +6,7 @@ What works today and what is deliberately left open.
 
 - DXF translation with DeepL, preserving geometry, dimensions, drawing codes and MTEXT formatting.
 - Per-language-pair DeepL glossaries and per-company domain packs.
-- Trust telemetry per file: failed labels, text in anonymous blocks, lossy GD&T stacks, proxy entities, completeness.
+- Per-label manifest per file (each label: translated, preserved, to review, unsupported or failed) and checks before delivery (protected tokens, geometry by handle, saved file); the older counters stay: failed labels, text in anonymous blocks, lossy GD&T stacks, proxy entities.
 - Web API + upload page and CLI, for one trusted user running it themselves.
 
 **Not part of the project:** a hosted multi-user service. Accounts, quotas and billing were removed on 16 December 2026: CADlingua is a tool you run yourself.

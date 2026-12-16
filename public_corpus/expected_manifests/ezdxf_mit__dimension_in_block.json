@@ -1,0 +1,71 @@
+{
+  "drawing": "ezdxf_mit/dimension_in_block.dxf",
+  "input_sha256": "923cc1d0d86bf6738139dbec26b66e299fbfa2c16a49ed206ad06cf719c6e6f2",
+  "source_lang": "EN",
+  "target_lang": "DE",
+  "translator": "demo (labels marked, nothing translated)",
+  "delivery": "delivered",
+  "coverage": "complete",
+  "counts": {
+    "translated": 0,
+    "preserved": 2,
+    "failed": 0,
+    "unsupported": 0,
+    "needs_review": 0,
+    "total": 2
+  },
+  "reasons": {
+    "preserved": {
+      "dimension_or_number": 2
+    }
+  },
+  "safety_labels": 0,
+  "unreadable_entities": 0,
+  "entities_scanned": 24,
+  "empty_text_entities": 0,
+  "dimensions_without_override": 2,
+  "validation": {
+    "status": "passed",
+    "checks": {
+      "inventory_complete": true,
+      "protected_tokens": true,
+      "placeholders_restored": true,
+      "geometry_by_handle": true,
+      "saved_file_matches": true
+    }
+  },
+  "legacy_counters": {
+    "translated_count": 0,
+    "skipped_count": 0,
+    "failed_count": 0,
+    "proxy_entity_count": 0,
+    "anonymous_block_text_count": 2,
+    "gdt_lossy_count": 0
+  },
+  "labels": [
+    {
+      "handle": "A8",
+      "container": "block:*D1",
+      "container_kind": "anonymous_dimension",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "10",
+      "final": "10",
+      "changed": false
+    },
+    {
+      "handle": "C0",
+      "container": "block:*D3",
+      "container_kind": "anonymous_dimension",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "10",
+      "final": "10",
+      "changed": false
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "drawing": "web/table-2018.dxf",
+  "input_sha256": "67502dfcde12280def3156ea5a1abc4f079369050cbf8260b183494e8e3c12d5",
+  "source_lang": "EN",
+  "target_lang": "DE",
+  "translator": "demo (labels marked, nothing translated)",
+  "delivery": "delivered",
+  "coverage": "complete",
+  "counts": {
+    "translated": 0,
+    "preserved": 7,
+    "failed": 0,
+    "unsupported": 0,
+    "needs_review": 0,
+    "total": 7
+  },
+  "reasons": {
+    "preserved": {
+      "short_code": 7
+    }
+  },
+  "safety_labels": 0,
+  "unreadable_entities": 0,
+  "entities_scanned": 17,
+  "empty_text_entities": 0,
+  "dimensions_without_override": 0,
+  "validation": {
+    "status": "passed",
+    "checks": {
+      "inventory_complete": true,
+      "protected_tokens": true,
+      "placeholders_restored": true,
+      "geometry_by_handle": true,
+      "saved_file_matches": true
+    }
+  },
+  "legacy_counters": {
+    "translated_count": 0,
+    "skipped_count": 0,
+    "failed_count": 0,
+    "proxy_entity_count": 0,
+    "anonymous_block_text_count": 7,
+    "gdt_lossy_count": 0
+  },
+  "labels": [
+    {
+      "handle": "2E9",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "short_code",
+      "original": "{\\fArial|b0|i0|c186|p34;A}",
+      "final": "{\\fArial|b0|i0|c186|p34;A}",
+      "changed": false
+    },
+    {
+      "handle": "2EA",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "short_code",
+      "original": "{\\fArial|b0|i0|c186|p34;B}",
+      "final": "{\\fArial|b0|i0|c186|p34;B}",
+      "changed": false
+    },
+    {
+      "handle": "2EB",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "short_code",
+      "original": "{\\fArial|b0|i0|c186|p34;C}",
+      "final": "{\\fArial|b0|i0|c186|p34;C}",
+      "changed": false
+    },
+    {
+      "handle": "2EC",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "short_code",
+      "original": "{\\fArial|b0|i0|c186|p34;D}",
+      "final": "{\\fArial|b0|i0|c186|p34;D}",
+      "changed": false
+    },
+    {
+      "handle": "2ED",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "short_code",
+      "original": "{\\fArial|b0|i0|c186|p34;E}",
+      "final": "{\\fArial|b0|i0|c186|p34;E}",
+      "changed": false
+    },
+    {
+      "handle": "2EE",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "short_code",
+      "original": "{\\fArial|b0|i0|c186|p34;F}",
+      "final": "{\\fArial|b0|i0|c186|p34;F}",
+      "changed": false
+    },
+    {
+      "handle": "2EF",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "short_code",
+      "original": "{\\fArial|b0|i0|c186|p34;G}",
+      "final": "{\\fArial|b0|i0|c186|p34;G}",
+      "changed": false
+    }
+  ]
+}

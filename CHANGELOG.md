@@ -56,6 +56,49 @@ All notable changes to this project are documented here. The format follows
 - Text inside anonymous `*U` blocks is now translated (a block shared by several inserts once), and
   `anonymous_block_text_count` counts only what is left: AutoCAD tables (`*T`) and dimension blocks
   (`*D`), which are a render cache that AutoCAD rebuilds from the table cells and the dimension text.
+- One walk over the drawing (`engine/cadlingua/inventory.py`): layouts, named and anonymous blocks,
+  attributes of nested inserts, dimensions, multileaders, tolerances, tables and proxy entities are
+  visited once, and the engine translates from the same list the report counts. Before, the engine
+  walked the drawing in three passes and the report read the file a second time.
+- The engine now keeps one record per label (`engine/cadlingua/manifest.py`): handle, container,
+  entity type, original and final text, and one state: `translated`, `preserved` (with the rule
+  that kept it), `failed`, `unsupported` or `needs_review`. Short labels kept by a length rule
+  (`NO`, `EJE`, `Nº 5`), labels kept whole because of a `%%U` escape, text in `*U` blocks, flattened
+  stacked tolerances and safety warnings are `needs_review`, not silently "skipped".
+- MULTILEADER text is now translated (state `needs_review`: not checked in AutoCAD). The engine
+  looked for it in an attribute ezdxf does not have, so it was neither translated nor counted.
+  A DIMENSION text override inside a named block is now translated like one in a layout.
+- In a `*T` or `*D` block, a plain number is reported as `preserved` and only real text as
+  `unsupported`; `anonymous_block_text_count` still counts both (an upper bound).
+- Postconditions before delivery (`engine/cadlingua/postconditions.py`). The drawing is saved
+  under a temporary name, read back, and gets the requested name only if five checks pass:
+  every label has a record and nothing appeared or vanished; numbers, codes, units, tolerances
+  and `<>` are the same multiset in every label; no protection tag is left; every entity keeps
+  its handle, type and all DXF tags except the label text (an MTEXT may shrink only where its
+  record declares it); the file on disk holds each record's final text. If one fails the engine
+  raises `DeliveryRejected`, the file is kept as `<name>.rejected.dxf` and the manifest lists the
+  violations with their handles.
+- A translator answer that is empty, keeps a protection tag or changes a number, code, unit or
+  tolerance is no longer written: that label stays as it was with state `failed` and the reason,
+  and the rest of the drawing is delivered. Not measured with a real DeepL key: how often its
+  answers trip this guard.
+- The report is label counts by state and a verdict, not a ratio. CLI summary: `labels`
+  (`translated`, `preserved`, `failed`, `unsupported`, `needs_review`, `total`), `coverage`,
+  `validation`, `delivery` and `manifest`. Response headers: `X-Labels-Total`, `X-Labels-Translated`,
+  `X-Labels-Preserved`, `X-Labels-Failed`, `X-Labels-Unsupported`, `X-Labels-Needs-Review`,
+  `X-Coverage`, `X-Validation`; the upload page shows them. `X-Any-Silent-Risk` is also true when
+  coverage is not `complete`. The older counters and headers are still sent.
+- The CLI writes the manifest to `<output>.manifest.json` (or `--manifest PATH`), also when the
+  drawing is rejected. It exits with code 3 on a rejected drawing and prints a `WARNING` line on
+  stderr when a delivered drawing has failed, unsupported or to-review labels (exit code 0).
+  `*.manifest.json` is git-ignored: a manifest quotes every label of a drawing.
+- `POST /api/translate?manifest=zip` returns the drawing and its manifest in one ZIP; a rejected
+  drawing is a 422 with the reason and no file.
+- MTEXT: `\U+00B0` and the like (a character written as its code point, as AutoCAD does for the
+  degree sign) is read as that character instead of being dropped as a format code, so `27°`
+  in a dimension block is a number and not text.
+- The translation checks about double the run time (measured in demo mode on a synthetic drawing
+  with 75,000 entities: 13.1 s, 6.3 s before).
 
 ### Added
 - `.github/workflows/ci.yml`: Python 3.12 and 3.13, `run_tests.py`, `scrub_check.py` and gitleaks over the whole
@@ -72,6 +115,29 @@ All notable changes to this project are documented here. The format follows
 - The CLI summary now reports the same gaps as the web app (`proxy_entity_count`,
   `anonymous_block_text_count`, `gdt_lossy_count`), and the logs go to stderr so stdout is plain JSON.
 - `backend/tests/test_key_errors.py`: the CLI without a key, with `ENGINE_DEMO=1` and its gap counters.
+- `engine/tests/test_inventory.py`: on the 16 corpus drawings the engine's records equal an
+  independent walk of the input; every label has one state; a drawing with every kind of text
+  holder gets the expected state per label and the saved file holds each record's final text.
+- `engine/tests/test_postconditions.py`: 17 clean drawings pass the five checks; a translator that
+  changes a number costs one label; a translator that touches a dimension it was not given, moves
+  a line, or a save that writes something else, gets the delivery rejected.
+- `public_corpus/expected_manifests/` with `engine/tests/test_corpus_manifests.py`: the 11 corpus
+  drawings (95 labels) are compared label by label with their expected manifest
+  (`--update` regenerates them after an intended change).
+- `engine/tests/test_manifest_cli.py`: default and explicit manifest path, summary by state,
+  warning on stderr, exit code 3 with no output file on a rejected drawing.
+- `backend/tests/test_demo_engine.py`: `X-Labels-*` headers, the manifest ZIP and the 422 on a
+  rejected drawing. `backend/tests/test_telemetry_api.py` fails if a completeness ratio comes back.
+
+### Removed
+- The `X-Completeness` header and the copy of its formula in `backend/app/main.py`.
+- `telemetry.completeness()` and `telemetry.build_telemetry()`: the ratio left out everything that
+  was skipped and read 1.0 for a drawing with nothing to translate, and nothing called
+  `build_telemetry`. Their tests now check the verdict that replaces the ratio
+  (`manifest.coverage`: `complete`, `needs_review`, `incomplete`, `no_labels`, `unknown`).
+  The old counters (`translated_count`, `skipped_count`, `failed_count`, `proxy_entity_count`,
+  `anonymous_block_text_count`, `gdt_lossy_count`) stay, because the CLI summary, the response
+  headers and their tests read them; they are now derived from the same walk.
 
 ## [0.1.0] - 2026-12-16
 

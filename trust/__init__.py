@@ -6,7 +6,7 @@ Scope of THIS package:
 
 The telemetry/detection logic is CANONICAL in the engine package
 (`engine/cadlingua/telemetry.py`) — the raw counters live there and this layer
-contributed the tier/completeness/safety shaping in-place (no duplicate here, per the
+contributed the tier/safety shaping in-place (no duplicate here, per the
 no-drift rule). Import telemetry from the engine, not from trust.
 """
 

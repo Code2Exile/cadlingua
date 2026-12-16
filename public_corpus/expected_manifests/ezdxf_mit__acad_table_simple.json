@@ -1,0 +1,134 @@
+{
+  "drawing": "ezdxf_mit/acad_table_simple.dxf",
+  "input_sha256": "2fc8d0e9517b36dd13db95740b37bc2f534005f16abc222faab036c3407d9e8d",
+  "source_lang": "EN",
+  "target_lang": "DE",
+  "translator": "demo (labels marked, nothing translated)",
+  "delivery": "delivered",
+  "coverage": "incomplete",
+  "counts": {
+    "translated": 0,
+    "preserved": 6,
+    "failed": 0,
+    "unsupported": 1,
+    "needs_review": 0,
+    "total": 7
+  },
+  "reasons": {
+    "preserved": {
+      "dimension_or_number": 6
+    },
+    "unsupported": {
+      "table_render_cache": 1
+    }
+  },
+  "safety_labels": 0,
+  "unreadable_entities": 0,
+  "entities_scanned": 16,
+  "empty_text_entities": 0,
+  "dimensions_without_override": 0,
+  "validation": {
+    "status": "passed",
+    "checks": {
+      "inventory_complete": true,
+      "protected_tokens": true,
+      "placeholders_restored": true,
+      "geometry_by_handle": true,
+      "saved_file_matches": true
+    }
+  },
+  "legacy_counters": {
+    "translated_count": 0,
+    "skipped_count": 0,
+    "failed_count": 0,
+    "proxy_entity_count": 0,
+    "anonymous_block_text_count": 7,
+    "gdt_lossy_count": 0
+  },
+  "labels": [
+    {
+      "handle": "9E",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "unsupported",
+      "reason": "table_render_cache",
+      "original": "Title",
+      "final": "Title",
+      "changed": false
+    },
+    {
+      "handle": "9F",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "1",
+      "final": "1",
+      "changed": false
+    },
+    {
+      "handle": "A0",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "2",
+      "final": "2",
+      "changed": false
+    },
+    {
+      "handle": "A1",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "3",
+      "final": "3",
+      "changed": false
+    },
+    {
+      "handle": "A2",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "4",
+      "final": "4",
+      "changed": false
+    },
+    {
+      "handle": "A3",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "5",
+      "final": "5",
+      "changed": false
+    },
+    {
+      "handle": "A4",
+      "container": "block:*T1",
+      "container_kind": "anonymous_table",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "dimension_or_number",
+      "original": "6",
+      "final": "6",
+      "changed": false
+    }
+  ]
+}

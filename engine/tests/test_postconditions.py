@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Postconditions before delivery: the validator passes clean runs and JUMPS on bad ones.
+
+Clean: every corpus drawing and the everything-drawing pass the five checks and are delivered.
+
+Controls (a check that never fails proves nothing):
+  - a translator that changes a number inside the label it translates: that label is not written
+    (state `failed`, the original stays) and the drawing is still delivered;
+  - a translator that reaches into the drawing and touches a dimension label it was never given:
+    delivery REJECTED, no file under the requested name, the manifest names the handle;
+  - a translator that moves an entity: REJECTED by the geometry check;
+  - a save that writes something else than what was validated: REJECTED by the saved-file check;
+  - `validate()` fed by hand: an undeclared MTEXT height change, an added entity, a label
+    without a record and a leftover protection tag are each caught by the check they belong to.
+
+Run:  python engine/tests/test_postconditions.py
+"""
+from __future__ import annotations
+
+import sys
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+import ezdxf
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from cadlingua.demo import DemoResult, DemoTranslator  # noqa: E402
+from cadlingua.inventory import Inventory  # noqa: E402
+from cadlingua.manifest import LabelRecord  # noqa: E402
+from cadlingua.postconditions import CHECKS, DeliveryRejected, protected_tokens, validate  # noqa: E402
+from tests.test_inventory import CORPUS, build_everything, make_engine  # noqa: E402
+
+
+def _drawing(path: Path) -> None:
+    doc = ezdxf.new("R2018", setup=True)
+    msp = doc.modelspace()
+    for i, text in enumerate(["PASO 250 ENTRE EJES", "BOMBA DE AGUA", "R5", "CAUDAL 5 m3/h NOMINAL",
+                              "TAPA DE REGISTRO"]):
+        msp.add_text(text).set_placement((0, 10 * i))
+    msp.add_line((0, 0), (100, 0))
+    doc.saveas(str(path))
+
+
+def _texts(path: Path) -> list[str]:
+    return [e.dxf.text for e in ezdxf.readfile(str(path)).modelspace().query("TEXT")]
+
+
+def _failed_checks(manifest: dict) -> set[str]:
+    return {c["id"] for c in manifest["validation"]["checks"] if not c["passed"]}
+
+
+def test_clean_runs_pass_every_check():
+    with tempfile.TemporaryDirectory() as tmp:
+        everything = Path(tmp) / "everything.dxf"
+        build_everything(everything)
+        for src in [*CORPUS, everything]:
+            engine = make_engine("EN" if "web" in src.parts else "ES")
+            out = Path(tmp) / f"{src.stem}_DE.dxf"
+            engine.translate_document(src, out)
+            validation = engine.manifest["validation"]
+            assert validation["status"] == "passed", (src.name, validation["violations"])
+            assert [c["id"] for c in validation["checks"]] == list(CHECKS), src.name
+            assert all(c["passed"] and c["critical"] for c in validation["checks"]), src.name
+            assert validation["warnings"] == [], (src.name, validation["warnings"])
+            assert engine.manifest["delivery"] == "delivered" and out.is_file(), src.name
+            assert engine.manifest["output"]["sha256"], src.name
+            assert not list(Path(tmp).glob("*.tmp")) and not list(Path(tmp).glob("*.rejected.*")), src.name
+            assert engine.failed_count == 0, (src.name, engine.failed_count)
+    print(f"  [PASS] {len(CORPUS) + 1} drawings: 5/5 checks pass, delivered, no label failed, no leftovers")
+
+
+class _NumberChanger(DemoTranslator):
+    """Changes a number, loses a protection tag or answers nothing, depending on the label."""
+
+    def translate_text(self, text, target_lang="DE", **kwargs):
+        if "250" in text:
+            return DemoResult(f"[{target_lang}] " + text.replace("250", "260"))
+        if "CAUDAL" in text:
+            return DemoResult(f"[{target_lang}] " + text.replace('<x id="0"/>', '<x id="7"/>'))
+        if "TAPA" in text:
+            return DemoResult("   ")
+        return super().translate_text(text, target_lang=target_lang, **kwargs)
+
+
+def test_a_bad_answer_costs_one_label_not_the_drawing():
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
+        _drawing(src)
+        engine = make_engine(translator=_NumberChanger())
+        engine.translate_document(src, out)
+        manifest = engine.manifest
+        by_text = {l["original"]: l for l in manifest["labels"]}
+        expected = {"PASO 250 ENTRE EJES": "protected_token_changed",
+                    "CAUDAL 5 m3/h NOMINAL": "placeholder_not_restored",
+                    "TAPA DE REGISTRO": "empty_translation"}
+        for text, reason in expected.items():
+            label = by_text[text]
+            assert (label["state"], label["reason"]) == ("failed", reason), label
+            assert label["final"] == text and label["changed"] is False, label
+        assert "'250'" in by_text["PASO 250 ENTRE EJES"]["detail"], by_text["PASO 250 ENTRE EJES"]
+        assert by_text["BOMBA DE AGUA"]["state"] == "translated"
+        assert manifest["delivery"] == "delivered" and manifest["validation"]["status"] == "passed"
+        assert manifest["coverage"] == "incomplete" and manifest["counts"]["failed"] == 3
+        assert engine.failed_count == 3 and engine.translated_count == 1
+        assert _texts(out) == ["PASO 250 ENTRE EJES", "[DE] BOMBA DE AGUA", "R5", "CAUDAL 5 m3/h NOMINAL",
+                               "TAPA DE REGISTRO"], _texts(out)
+    print("  [PASS] changed number / lost protection tag / empty answer: 3 labels failed and kept verbatim, "
+          "drawing delivered, coverage incomplete")
+
+
+class _Tamperer(DemoTranslator):
+    """A translator that also reaches into the drawing: what the validator exists to catch."""
+
+    def __init__(self, engine, tamper) -> None:
+        self.engine, self.tamper, self.done = engine, tamper, False
+
+    def translate_text(self, text, target_lang="DE", **kwargs):
+        if not self.done:
+            self.done = True
+            self.tamper(self.engine)
+        return super().translate_text(text, target_lang=target_lang, **kwargs)
+
+
+def _touch_dimension(engine) -> None:
+    slot = next(s for s in engine.inventory if s.read() == "R5")
+    slot.entity.dxf.text = "R6"
+
+
+def _move_line(engine) -> None:
+    line = next(s for s in engine.inventory).entity.doc.modelspace().query("LINE").first
+    line.dxf.end = (100, 5)
+
+
+def _rejected(tamper):
+    tmp = tempfile.TemporaryDirectory()
+    src, out = Path(tmp.name) / "i.dxf", Path(tmp.name) / "o.dxf"
+    _drawing(src)
+    engine = make_engine()
+    engine.translator = _Tamperer(engine, tamper)
+    try:
+        engine.translate_document(src, out)
+    except DeliveryRejected as exc:
+        return tmp, out, engine, exc
+    raise AssertionError("the validator did not jump: the drawing was delivered")
+
+
+def test_validator_jumps_when_a_dimension_is_touched():
+    tmp, out, engine, exc = _rejected(_touch_dimension)
+    with tmp:
+        manifest = exc.manifest
+        assert manifest is engine.manifest and manifest["delivery"] == "rejected"
+        assert manifest["output"] is None and not out.exists(), "a rejected drawing got the requested name"
+        assert Path(manifest["rejected_output"]).name == "o.rejected.dxf"
+        assert Path(manifest["rejected_output"]).is_file()
+        assert not out.with_name("o.dxf.tmp").exists()
+        assert _failed_checks(manifest) == {"inventory_complete", "protected_tokens"}, _failed_checks(manifest)
+        # The engine read the label after it was tampered with, so its own record says "R6";
+        # the validator compares with what the drawing held before the engine started.
+        handle = next(l["handle"] for l in manifest["labels"] if l["final"] == "R6")
+        hits = [v for v in manifest["validation"]["violations"] if v.get("handle") == handle]
+        assert {v["check"] for v in hits} == {"inventory_complete", "protected_tokens"}, hits
+        assert any("'R5' -> 'R6'" in v["detail"] for v in hits), hits
+        assert any("the drawing had 'R5'" in v["detail"] for v in hits), hits
+        assert "not delivered" in str(exc) and handle in str(exc), str(exc)
+    print(f"  [PASS] translator touches the dimension R5 -> R6: REJECTED, nothing under the requested name, "
+          f"manifest names handle {handle}")
+
+
+def test_validator_jumps_when_geometry_moves():
+    tmp, out, engine, exc = _rejected(_move_line)
+    with tmp:
+        manifest = exc.manifest
+        assert manifest["delivery"] == "rejected" and not out.exists()
+        assert _failed_checks(manifest) == {"geometry_by_handle"}, _failed_checks(manifest)
+        violation = manifest["validation"]["violations"][0]
+        assert violation["detail"].startswith("LINE:") and violation["handle"], violation
+    print("  [PASS] translator moves a LINE end point: REJECTED by geometry_by_handle, handle named")
+
+
+def test_validator_jumps_when_the_saved_file_differs():
+    class BadSave(type(make_engine())):
+        def _save_document(self, doc, path):
+            doc.modelspace().query("TEXT").first.dxf.text = "ANOTHER TEXT"
+            super()._save_document(doc, path)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
+        _drawing(src)
+        engine = BadSave({"deepl_api_key": "demo", "target_lang": "DE", "source_lang": "ES",
+                          "use_glossaries": False, "disable_langdetect": True})
+        engine.translator = DemoTranslator()
+        try:
+            engine.translate_document(src, out)
+            raise AssertionError("the validator did not jump on a bad save")
+        except DeliveryRejected as exc:
+            assert _failed_checks(exc.manifest) == {"saved_file_matches"}, _failed_checks(exc.manifest)
+            assert not out.exists()
+    print("  [PASS] the file on disk differs from what was validated: REJECTED by saved_file_matches")
+
+
+def _record(slot, original, final, state="translated", action="translated", **extra) -> LabelRecord:
+    return LabelRecord(handle=slot.handle, container=slot.container, container_kind=slot.container_kind,
+                       entity_type=slot.entity_type, field=slot.field, state=state, reason=state,
+                       original=original, final=final, action=action, **extra)
+
+
+def _by_hand(mutate, records_for=None):
+    """validate() on a document changed by hand; returns {check id: number of violations}."""
+    doc = ezdxf.new("R2018", setup=True)
+    msp = doc.modelspace()
+    msp.add_text("BOMBA DE AGUA")
+    msp.add_mtext("VALVULA DE CIERRE", dxfattribs={"char_height": 2.5, "width": 40})
+    before = Inventory(doc, signatures=True)
+    before_texts = before.texts()
+    records = [_record(s, s.read(), s.read(), "preserved", "kept") for s in before]
+    mutate(doc, records)
+    if records_for:
+        records = records_for(Inventory(doc), before_texts)
+    after = Inventory(doc, signatures=True)
+    result = validate(before, before_texts, after, after.texts(), records)
+    return {c["id"]: c["violations"] for c in result["checks"] if c["violations"]}
+
+
+def test_each_check_catches_its_own_violation():
+    def shrink(declared):
+        def mutate(doc, records):
+            mtext = doc.modelspace().query("MTEXT").first
+            mtext.dxf.char_height = 2.0
+            if declared:
+                records[1].adjustments = {"char_height": [2.5, 2.0]}
+        return mutate
+
+    def too_small(doc, records):
+        doc.modelspace().query("MTEXT").first.dxf.char_height = 1.0
+        records[1].adjustments = {"char_height": [2.5, 1.0]}
+
+    def leftover(doc, records):
+        doc.modelspace().query("TEXT").first.dxf.text = '[DE] BOMBA <x id="0"/> DE AGUA'
+        records[0].final, records[0].state, records[0].action = '[DE] BOMBA <x id="0"/> DE AGUA', "translated", "translated"
+
+    assert _by_hand(lambda doc, records: None) == {}
+    assert _by_hand(shrink(declared=False)) == {"geometry_by_handle": 1}
+    assert _by_hand(shrink(declared=True)) == {}
+    assert _by_hand(too_small) == {"geometry_by_handle": 1}
+    assert _by_hand(lambda doc, records: doc.modelspace().add_line((0, 0), (1, 1))) == {"geometry_by_handle": 1}
+    assert _by_hand(lambda doc, records: records.pop()) == {"inventory_complete": 1}
+    assert _by_hand(lambda doc, records: doc.modelspace().add_text("ETIQUETA NUEVA")) == {
+        "inventory_complete": 1, "geometry_by_handle": 1}
+    assert _by_hand(lambda doc, records: setattr(records[0], "state", "")) == {"inventory_complete": 1}
+    # (the leftover tag carries a digit, so the token check sees it too)
+    assert _by_hand(leftover) == {"protected_tokens": 1, "placeholders_restored": 1}
+    print("  [PASS] validate() by hand: undeclared / excessive MTEXT shrink, added entity, missing record, "
+          "new label, record without state, leftover tag: each caught by its check; declared shrink passes")
+
+
+def test_protected_tokens():
+    assert protected_tokens("AJUSTE H7/h6 mm") == Counter({("number", "7"): 1, ("number", "6"): 1,
+                                                          ("code", "H7/h6"): 1})
+    assert protected_tokens("[DE] LONGITUD <> 250 mm") == Counter({
+        ("number", "250"): 1, ("unit", "250mm"): 1, ("measure", "<>"): 1})
+    assert protected_tokens("DEMO-001-A, Ø12 (1:50)") == Counter({
+        ("number", "001"): 1, ("number", "12"): 1, ("number", "1"): 1, ("number", "50"): 1,
+        ("code", "DEMO-001-A"): 1, ("code", "Ø12"): 1, ("code", "1:50"): 1})
+    assert protected_tokens("TOL +0.1/-0.1") == Counter({("number", "0.1"): 2, ("code", "+0.1/-0.1"): 1})
+    assert protected_tokens("3605,55") == Counter({("number", "3605,55"): 1})
+    assert protected_tokens("BOMBA DE AGUA") == Counter()
+    # the demo marker and a translation that moves words do not disturb the multiset
+    assert protected_tokens("2 TALADROS M8") == protected_tokens("[DE] M8 BOHRUNGEN, 2")
+    assert protected_tokens("PASO 250") != protected_tokens("SCHRITT 260")
+    assert protected_tokens("1,5") != protected_tokens("1.5")
+    print("  [PASS] protected tokens: numbers, codes, units, tolerances and <> as a multiset")
+
+
+if __name__ == "__main__":
+    import traceback
+    tests = [test_clean_runs_pass_every_check, test_a_bad_answer_costs_one_label_not_the_drawing,
+             test_validator_jumps_when_a_dimension_is_touched, test_validator_jumps_when_geometry_moves,
+             test_validator_jumps_when_the_saved_file_differs, test_each_check_catches_its_own_violation,
+             test_protected_tokens]
+    failed = 0
+    for fn in tests:
+        try:
+            fn()
+        except Exception as e:
+            failed += 1
+            print(f"  [FAIL] {fn.__name__}: {e}")
+            traceback.print_exc(limit=3)
+    print(f"\npostconditions: {len(tests) - failed}/{len(tests)} passed.")
+    sys.exit(1 if failed else 0)

@@ -10,6 +10,9 @@ from .keycheck import key_problem
 from .runtime import configure_logging, output_path_for, prepare_config, translate_file
 
 
+EXIT_REJECTED = 3   # the post-translation checks rejected the drawing
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cadlingua",
@@ -18,6 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("input", help="Input .dxf or .dwg file")
     parser.add_argument("-o", "--output", help="Output file. Defaults to output/<name>_<target>.<ext>")
     parser.add_argument("--output-dir", help="Output directory when --output is not passed")
+    parser.add_argument("--manifest", help="Per-label manifest (JSON). Defaults to <output>.manifest.json")
     parser.add_argument("--config", help="JSON config path")
     parser.add_argument("--api-key", help="DeepL API key. Prefer DEEPL_API_KEY for unattended runs")
     parser.add_argument("--source", default=None, help="Source language, e.g. ES, EN, or auto")
@@ -56,12 +60,24 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: {problem}", file=sys.stderr)
             return 1
         output_path = Path(args.output) if args.output else output_path_for(input_path, args.output_dir, config["target_lang"])
-        summary = translate_file(input_path, output_path, config)
+        summary = translate_file(input_path, output_path, config, manifest_path=args.manifest)
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
     print(json.dumps(summary, indent=2, ensure_ascii=False))
+    labels = summary.get("labels") or {}
+    attention = [f"{labels[state]} {name}" for state, name in
+                 (("failed", "failed"), ("unsupported", "unsupported"), ("needs_review", "to review"))
+                 if labels.get(state)]
+    if attention and summary.get("delivery") != "rejected":
+        # Exit code stays 0 (the drawing was delivered), so say it where a person sees it.
+        print(f"WARNING: not every label was translated: {', '.join(attention)}. "
+              f"See {summary.get('manifest')}", file=sys.stderr)
+    if summary.get("delivery") == "rejected":
+        # A post-translation check failed: nothing was written under the requested name.
+        print(f"ERROR: {summary['error']} See {summary.get('manifest')}", file=sys.stderr)
+        return EXIT_REJECTED
     return 0 if summary["ok"] else 1
 
 

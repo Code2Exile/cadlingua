@@ -1,0 +1,65 @@
+{
+  "drawing": "web/leader-2018.dxf",
+  "input_sha256": "f4128da8cbd15b4b9e8430ca4654c0cc41e174e248a0a65c218c317bb8ef7a8d",
+  "source_lang": "EN",
+  "target_lang": "DE",
+  "translator": "demo (labels marked, nothing translated)",
+  "delivery": "delivered",
+  "coverage": "complete",
+  "counts": {
+    "translated": 1,
+    "preserved": 0,
+    "failed": 0,
+    "unsupported": 0,
+    "needs_review": 0,
+    "total": 1
+  },
+  "reasons": {
+    "translated": {
+      "translated": 1
+    }
+  },
+  "safety_labels": 0,
+  "unreadable_entities": 0,
+  "entities_scanned": 2,
+  "empty_text_entities": 0,
+  "dimensions_without_override": 0,
+  "validation": {
+    "status": "passed",
+    "checks": {
+      "inventory_complete": true,
+      "protected_tokens": true,
+      "placeholders_restored": true,
+      "geometry_by_handle": true,
+      "saved_file_matches": true
+    }
+  },
+  "legacy_counters": {
+    "translated_count": 1,
+    "skipped_count": 0,
+    "failed_count": 0,
+    "proxy_entity_count": 0,
+    "anonymous_block_text_count": 0,
+    "gdt_lossy_count": 0
+  },
+  "labels": [
+    {
+      "handle": "2D8",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "MTEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "NOTE 1",
+      "final": "[DE] NOTE 1",
+      "changed": true,
+      "adjustments": {
+        "char_height": [
+          2.5,
+          1.846372364689991
+        ]
+      }
+    }
+  ]
+}

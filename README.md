@@ -54,9 +54,12 @@ cd engine
 DEEPL_API_KEY=your-key python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --target DE -o demo_piece_es_DE.dxf
 ```
 
-The CLI prints a JSON summary on stdout (logs go to stderr): translated, skipped and failed labels,
-plus the gaps `proxy_entity_count`, `anonymous_block_text_count` and `gdt_lossy_count`, so you
-can pipe it to `jq`.
+The CLI prints a JSON summary on stdout (logs go to stderr), so you can pipe it to `jq`: the labels
+counted by state (`labels`), a verdict (`coverage`), the result of the checks run before delivery
+(`validation`) and the path of the per-label manifest it wrote next to the drawing
+(`<output>.manifest.json`, or `--manifest PATH`). See [What you get](#what-you-get). The older
+counters (`translated_count`, `skipped_count`, `failed_count`, `proxy_entity_count`,
+`anonymous_block_text_count`, `gdt_lossy_count`) are still there.
 
 ## DWG files
 
@@ -97,23 +100,70 @@ Docker and server deployment: [DEPLOY.md](DEPLOY.md). All settings: [.env.exampl
 
 ## What you get
 
-The web app returns `<name>_<LANG>.dxf` (for example `demo_piece_es_DE.dxf`) and the report in the
-response headers, which the upload page shows as a table. A real excerpt, **produced by the demo
-mode below, so the counts are real but nothing was translated**:
+The translated drawing, `<name>_<LANG>.dxf`, and a report that says what happened to **every
+label**, not a percentage.
+
+**One record per label.** The manifest (`<output>.manifest.json` from the CLI) lists each label
+with its handle, where it sits (layout or block), its entity type, the text before and after, and
+exactly one state. Real output, **produced by the demo mode below, so the states are real but
+nothing was translated** (`public_corpus/demo_piece_es.dxf`, six labels):
+
+```text
+8A TEXT  translated    translated                    CHAPA DE ACERO      -> [DE] CHAPA DE ACERO
+8B TEXT  preserved     view_label_or_scale           DETALLE A
+8C TEXT  preserved     dimension_or_number           Ø12
+8D TEXT  preserved     dimension_or_number           R5
+8E TEXT  preserved     view_label_or_scale           ESC. 1:50
+8F MTEXT needs_review  stacked_tolerance_flattened   AJUSTE \SH7^h6; mm  -> [DE] AJUSTE H7/h6 mm
+```
+
+| State | Meaning |
+|---|---|
+| `translated` | Sent to the translator and written back. |
+| `preserved` | Kept verbatim on purpose; the reason names the rule: a number or size (`dimension_or_number`), a view label or scale, a one-character mark, a code with more digits than letters (`A-02`), a GD&T frame. |
+| `needs_review` | Written or kept, but look at it: a short label kept by a length rule (`NO`, `EJE`, `PLAN`, `Nº 5`), a label kept whole because of a `%%U` escape, text in an anonymous `*U` block or a MULTILEADER (not checked in AutoCAD), a dimension override whose drawn block is not regenerated, a stacked tolerance flattened to `H7/h6`, a safety warning. |
+| `unsupported` | Real text the engine cannot write: an AutoCAD table or dimension block, a proxy entity, a multiline attribute, an entity type it does not know. |
+| `failed` | The translator raised an error, or its answer was empty, kept a protection tag or changed a number, code, unit or tolerance. The label stays as it was. |
+
+**A verdict instead of a ratio.** `coverage` is `complete` only when every label is translated or
+preserved on purpose; otherwise `needs_review`, `incomplete` (something failed or is unsupported),
+`unknown` (an entity whose text cannot be read) or `no_labels`. The CLI exits 0 when the drawing is
+delivered and prints `WARNING: not every label was translated: …` on stderr when it is not `complete`.
+
+**Checks before delivery.** The drawing is saved under a temporary name, read back, and only gets
+the name you asked for if five checks pass: every label has a record and none appeared or vanished;
+numbers, codes, units, tolerances and `<>` are the same in every label before and after; no
+protection tag is left in a text; every entity keeps its handle, its type and all its data except
+the label text; the file on disk holds the text the manifest says. If one fails, the CLI exits with
+code 3, writes nothing under the requested name (the file is kept as `<name>.rejected.dxf`) and the
+manifest lists each violation with the handle of the entity; the web app answers 422 with the reason.
+These checks cost time: on a synthetic drawing with 75,000 entities a run took 13.1 s instead of
+6.3 s (about twice; measured in demo mode, without the DeepL calls).
+
+**From the web app.** The response headers carry the counts, and the upload page shows them:
 
 ```text
 public_corpus/demo_piece_es.dxf -> demo_piece_es_DE.dxf
-X-Translated-Count: 2        labels sent to the translator
-X-Skipped-Count: 4           kept as-is: codes, dimensions, already in target
-X-Gdt-Lossy-Count: 1         GD&T stack (H7/h6) to verify by hand
-X-Any-Silent-Risk: true
+X-Labels-Total: 6
+X-Labels-Translated: 1
+X-Labels-Preserved: 4        kept on purpose: Ø12, R5, ESC. 1:50, DETALLE A
+X-Labels-Needs-Review: 1     the stacked tolerance H7/h6
+X-Labels-Unsupported: 0
+X-Labels-Failed: 0
+X-Coverage: needs_review
+X-Validation: passed
 
 public_corpus/ezdxf_mit/acad_table_simple.dxf -> acad_table_simple_DE.dxf
-X-Translated-Count: 0
-X-Anon-Block-Count: 7        labels inside an AutoCAD table: counted, NOT translated
-X-Completeness: 0.0
-X-Any-Silent-Risk: true
+X-Labels-Total: 7
+X-Labels-Preserved: 6        the cells 1 to 6
+X-Labels-Unsupported: 1      the cell "Title": text inside an AutoCAD table, NOT translated
+X-Coverage: incomplete
 ```
+
+`POST /api/translate?manifest=zip` returns a ZIP with the drawing and its manifest. The older
+headers (`X-Translated-Count`, `X-Skipped-Count`, `X-Failed-Count`, `X-Anon-Block-Count`,
+`X-Gdt-Lossy-Count`, `X-Proxy-Entity-Count`, `X-Any-Silent-Risk`) are still sent; `X-Completeness`
+is gone, because it left out everything that was skipped and read 1.0 for an empty drawing.
 
 ## Check the pipeline without a key: labels are marked, not translated
 
@@ -146,10 +196,13 @@ ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/web/table-2018.dxf --targ
 
 | Example | What it holds | What the summary says |
 |---|---|---|
-| `table-2018.dxf` | One AutoCAD table | `translated_count` 0, `anonymous_block_text_count` **7**: the cells are a gap, counted and not hidden |
-| `omd-plan-2018.dxf` | Floor plan with 8 dimensions, A3 layout, 2 viewports | `translated_count` 0, `anonymous_block_text_count` **8**: the dimension text sits in `*D` blocks |
-| `attrib-2018.dxf` | Title block with attributes `HOUSE` and `A-02` | `translated_count` 1 (`HOUSE`), `skipped_count` 3: the sheet code `A-02` is kept |
-| `leader-2018.dxf` | A leader with the note `NOTE 1` | `translated_count` 1, no gaps |
+| `table-2018.dxf` | One AutoCAD table | `translated_count` 0, `anonymous_block_text_count` **7**: the cells sit in a `*T` block the engine does not write. They are the single letters `A` to `G`, so the manifest has 7 `preserved`, coverage `complete` |
+| `omd-plan-2018.dxf` | Floor plan with 8 dimensions, A3 layout, 2 viewports | `translated_count` 0, `anonymous_block_text_count` **8**: the dimension text sits in `*D` blocks and is all numbers (`10000`, `R1000`, `27°`): 8 `preserved`, coverage `complete` |
+| `attrib-2018.dxf` | Title block with attributes `HOUSE` and `A-02` | `translated_count` 1 (`HOUSE`), `skipped_count` 3: the sheet codes `A-02` and `A-01` are `preserved`, the default `PLAN` is `needs_review` (four capitals are kept as if they were a code) |
+| `leader-2018.dxf` | A leader with the note `NOTE 1` | `translated_count` 1, coverage `complete` |
+
+The expected manifest of each corpus drawing is in `public_corpus/expected_manifests/`; a test
+compares them label by label.
 
 With a DeepL key, drop `ENGINE_DEMO=1` and set `DEEPL_API_KEY`. The `.dwg` files go through the
 [DWG flow](#dwg-files).
@@ -160,7 +213,7 @@ With a DeepL key, drop `ENGINE_DEMO=1` and set `DEEPL_API_KEY`. The `.dwg` files
 - Keeps dimensions, tolerances, scales and codes verbatim (`Ø12`, `R5`, `1:50`, `H7/h6`).
 - Preserves MTEXT formatting (paragraphs, fonts, heights). Labels that would overflow their box can be shortened with abbreviations you define in a domain pack (none by default).
 - Uses DeepL glossaries per language pair and optional per-company *domain packs* (brand names to keep, code formats, abbreviations): see `engine/domains/example_industrial.json`.
-- Reports silent gaps per file: labels that failed, text inside anonymous blocks (tables, dimensions in blocks), GD&T stacks to check by hand, proxy entities, completeness.
+- Reports what happened to every label (translated, preserved, to review, unsupported, failed) in a per-label manifest, and checks before delivery that numbers, codes and geometry did not change: see [What you get](#what-you-get).
 
 ## Your own settings stay out of git
 

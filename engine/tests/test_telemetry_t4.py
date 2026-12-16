@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Telemetry shaping: tier/completeness/safety + two regression fixes.
+"""Telemetry shaping: tier/coverage verdict/safety + two regression fixes.
 
 Separate from test_telemetry.py (don't risk its green). telemetry.py imports only
 ezdxf, so no deepl stub needed.
@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from cadlingua import telemetry as tel  # noqa: E402
+from cadlingua.manifest import coverage  # noqa: E402
 
 _fail = []
 
@@ -35,11 +36,25 @@ def test_classify_tier():
     check("tier2 other", tel.classify_tier("Z") == 2)
 
 
-def test_completeness():
-    check("all ok", tel.completeness(10, 0, 0, 0) == 1.0)
-    check("partial", tel.completeness(8, 2, 0, 0) == 0.8)
-    check("proxy+anon drag", tel.completeness(5, 0, 3, 2) == 0.5)
-    check("none translatable", tel.completeness(0, 0, 0, 0) == 1.0)
+def _counts(translated=0, preserved=0, failed=0, unsupported=0, needs_review=0):
+    return {"translated": translated, "preserved": preserved, "failed": failed,
+            "unsupported": unsupported, "needs_review": needs_review,
+            "total": translated + preserved + failed + unsupported + needs_review}
+
+
+def test_coverage_is_a_verdict_not_a_ratio():
+    """The completeness ratio is gone (it left out what was skipped and read 1.0 for an empty
+    drawing). The verdict is never "complete" with a loss, a doubt or unknown coverage."""
+    check("no completeness ratio left", not hasattr(tel, "completeness"))
+    check("no build_telemetry left", not hasattr(tel, "build_telemetry"))
+    check("all translated or preserved", coverage(_counts(translated=10, preserved=4)) == "complete")
+    check("a failed label", coverage(_counts(translated=8, failed=2)) == "incomplete")
+    check("an unsupported label", coverage(_counts(translated=5, unsupported=1)) == "incomplete")
+    check("a label to review", coverage(_counts(translated=5, needs_review=1)) == "needs_review")
+    check("loss wins over review", coverage(_counts(failed=1, needs_review=3)) == "incomplete")
+    check("empty drawing is not complete", coverage(_counts()) == "no_labels")
+    check("no inventory", coverage(None) == "unknown")
+    check("unreadable entity", coverage(_counts(translated=5, unsupported=1), unreadable=1) == "unknown")
 
 
 def test_is_safety_text():
@@ -72,23 +87,9 @@ def test_bugfix_gdt_catches_all_stack_forms():
     check("gdt catches ^ / # (3)", scan["gdt_lossy_count"] == 3, f"got {scan['gdt_lossy_count']}")
 
 
-def test_build_telemetry_adds_completeness():
-    doc = ezdxf.new("R2010")
-    doc.modelspace().add_text("X").set_placement((0, 0))
-    tlm = tel.build_telemetry(
-        {"translated_count": 8, "skipped_count": 4, "failed_count": 2, "glossary_active": True},
-        doc,
-    )
-    check("completeness present", "completeness" in tlm)
-    check("completeness value", tlm["completeness"] == round(8 / (8 + 2 + tlm["proxy_entity_count"] + tlm["anonymous_block_text_count"]), 4),
-          f"got {tlm['completeness']}")
-    check("any_silent_risk on failures", tlm["any_silent_risk"] is True)
-
-
 def main():
-    for t in (test_classify_tier, test_completeness, test_is_safety_text,
-              test_bugfix_anon_excludes_layout_blocks, test_bugfix_gdt_catches_all_stack_forms,
-              test_build_telemetry_adds_completeness):
+    for t in (test_classify_tier, test_coverage_is_a_verdict_not_a_ratio, test_is_safety_text,
+              test_bugfix_anon_excludes_layout_blocks, test_bugfix_gdt_catches_all_stack_forms):
         print(f"\n[{t.__name__}]")
         t()
     print("\n" + "-" * 50)

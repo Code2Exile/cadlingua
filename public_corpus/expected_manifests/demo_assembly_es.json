@@ -1,0 +1,127 @@
+{
+  "drawing": "demo_assembly_es.dxf",
+  "input_sha256": "31e92d5d4c705bbadd1d07cef95627c17a85858456a4de99808fa121213159e4",
+  "source_lang": "ES",
+  "target_lang": "DE",
+  "translator": "demo (labels marked, nothing translated)",
+  "delivery": "delivered",
+  "coverage": "needs_review",
+  "counts": {
+    "translated": 3,
+    "preserved": 1,
+    "failed": 0,
+    "unsupported": 0,
+    "needs_review": 2,
+    "total": 6
+  },
+  "reasons": {
+    "needs_review": {
+      "safety_text": 2
+    },
+    "preserved": {
+      "view_label_or_scale": 1
+    },
+    "translated": {
+      "translated": 3
+    }
+  },
+  "safety_labels": 2,
+  "unreadable_entities": 0,
+  "entities_scanned": 9,
+  "empty_text_entities": 0,
+  "dimensions_without_override": 0,
+  "validation": {
+    "status": "passed",
+    "checks": {
+      "inventory_complete": true,
+      "protected_tokens": true,
+      "placeholders_restored": true,
+      "geometry_by_handle": true,
+      "saved_file_matches": true
+    }
+  },
+  "legacy_counters": {
+    "translated_count": 5,
+    "skipped_count": 1,
+    "failed_count": 0,
+    "proxy_entity_count": 0,
+    "anonymous_block_text_count": 0,
+    "gdt_lossy_count": 0
+  },
+  "labels": [
+    {
+      "handle": "8A",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "CONJUNTO PUERTA DE CARGA",
+      "final": "[DE] CONJUNTO PUERTA DE CARGA",
+      "changed": true
+    },
+    {
+      "handle": "8B",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "VENTILACIÓN DE LA SALA DE MONTAJE",
+      "final": "[DE] VENTILACIÓN DE LA SALA DE MONTAJE",
+      "changed": true
+    },
+    {
+      "handle": "8C",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "needs_review",
+      "reason": "safety_text",
+      "original": "PELIGRO ALTA TENSIÓN",
+      "final": "[DE] PELIGRO ALTA TENSIÓN",
+      "changed": true,
+      "safety": true
+    },
+    {
+      "handle": "8D",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "needs_review",
+      "reason": "safety_text",
+      "original": "NO PASAR",
+      "final": "[DE] NO PASAR",
+      "changed": true,
+      "safety": true
+    },
+    {
+      "handle": "8E",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "translated",
+      "reason": "translated",
+      "original": "SAMPLE-042-XY",
+      "final": "[DE] SAMPLE-042-XY",
+      "changed": true
+    },
+    {
+      "handle": "8F",
+      "container": "layout:Model",
+      "container_kind": "layout",
+      "entity_type": "TEXT",
+      "field": "text",
+      "state": "preserved",
+      "reason": "view_label_or_scale",
+      "original": "VISTA A-A",
+      "final": "VISTA A-A",
+      "changed": false
+    }
+  ]
+}
