@@ -51,7 +51,8 @@ def target_lang_error(value: str) -> str | None:
 
 def clean_target_lang(value: str) -> str | None:
     """The upper-cased language code if it is a usable target, else None."""
-    code = (value or "").strip().upper()
+    from cadlingua.runtime import normalize_target_lang
+    code = normalize_target_lang(value)
     return code if target_lang_error(code) is None else None
 
 

@@ -190,6 +190,23 @@ def test_the_target_language_rule_is_the_engines_not_a_copy():
         del runtime.REGION_REQUIRED["ZH"]
 
 
+def test_the_default_target_is_normalised_and_a_numeric_region_is_accepted():
+    """TARGET_LANG=" de " passed the start-up check and was then used as typed, spaces included;
+    and es-419, a target DeepL has, was a 400."""
+    try:
+        m, c = _client(TARGET_LANG=" de ")
+        assert m.settings.target_lang == "DE", repr(m.settings.target_lang)
+        r = c.post("/api/translate", files=FILES)                      # no target_lang: the default
+        assert r.status_code == 200 and r.headers["X-Target-Lang"] == "DE", (r.status_code, dict(r.headers))
+        assert 'filename="plano_DE.dxf"' in r.headers["content-disposition"], r.headers["content-disposition"]
+        r = c.post("/api/translate", files=FILES, data={"target_lang": " es-419 "})
+        assert r.status_code == 200 and r.headers["X-Target-Lang"] == "ES-419", (r.status_code, r.text[:150])
+        r = c.post("/api/translate", files=FILES, data={"target_lang": "es-41"})
+        assert r.status_code == 400, r.status_code
+    finally:
+        os.environ.pop("TARGET_LANG", None)
+
+
 def test_docs_never_publish_the_port_on_every_interface():
     """The service has no login: every `-p` of a docker command in the docs binds 127.0.0.1."""
     for name in ("DEPLOY.md", "README.md", "SECURITY.md"):
@@ -210,6 +227,7 @@ if __name__ == "__main__":
              test_total_translator_failure_is_a_502_and_leaves_nothing,
              test_validation_passed_unverified_reaches_the_headers,
              test_the_target_language_rule_is_the_engines_not_a_copy,
+             test_the_default_target_is_normalised_and_a_numeric_region_is_accepted,
              test_docs_never_publish_the_port_on_every_interface]
     failed = 0
     for fn in tests:
