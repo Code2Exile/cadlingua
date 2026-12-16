@@ -18,6 +18,8 @@
 !engine/demo_corpus/*.dxf
 !public_corpus/*.dxf
 !public_corpus/ezdxf_mit/*.dxf
+!public_corpus/web/*.dxf
+!public_corpus/web/*.dwg
 
 # Third-party DWG converters (licensed binaries)
 **/ODAFileConverter/

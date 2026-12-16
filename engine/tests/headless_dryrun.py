@@ -23,10 +23,17 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parent))
 
 from cadlingua.engines.dxf_translator import DWGDXFTranslator  # noqa: E402
+from cadlingua.telemetry import scan_doc  # noqa: E402
 
 CORPUS_DIRS = [ROOT / "demo_corpus", ROOT.parent / "public_corpus"]
 OUTPUT_DIR = ROOT / "output" / "headless_dryrun"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# Files in public_corpus/web whose only text sits in blocks the engine leaves alone and counts as a gap.
+NO_TRANSLATABLE_TEXT = {
+    "table-2018.dxf": "AutoCAD table: cells live in a *T block",
+    "omd-plan-2018.dxf": "floor plan: dimension text lives in *D blocks",
+}
 
 DXFS = sorted(p for d in CORPUS_DIRS for p in d.rglob("*.dxf"))
 
@@ -114,6 +121,15 @@ def run_one(src: Path) -> DryrunResult:
     # Third-party ezdxf examples keep their text in anonymous blocks (tables, dimensions),
     # a documented engine limitation: for them we only require no crash + readable output.
     third_party = "ezdxf_mit" in src.parts
+    if dxf_name in NO_TRANSLATABLE_TEXT:
+        # Declared: its text is only in `*T` / `*D` blocks, so 0 translations is the right answer.
+        # Stay honest about it: it must translate nothing AND still report the text as a gap.
+        gaps = scan_doc(src)["anonymous_block_text_count"]
+        ok = output_readable and engine.translated_count == 0 and gaps > 0
+        return DryrunResult(dxf_name, ok, engine.translated_count, engine.skipped_count, elapsed,
+                            output_readable,
+                            "" if ok else f"declared no-text file: expected 0 translations and gaps > 0, "
+                                          f"got {engine.translated_count} and {gaps} ({NO_TRANSLATABLE_TEXT[dxf_name]})")
     ok = output_readable and (engine.translated_count > 0 or third_party)
     return DryrunResult(dxf_name, ok, engine.translated_count, engine.skipped_count, elapsed,
                         output_readable, "" if ok else "no translations or output unreadable")

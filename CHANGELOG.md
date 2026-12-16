@@ -33,6 +33,9 @@ All notable changes to this project are documented here. The format follows
   (`*D`), which are a render cache that AutoCAD rebuilds from the table cells and the dimension text.
 
 ### Added
+- `public_corpus/web/`: four AutoCAD drawings (CC0, from omd-test-drawings) with `.dxf` and `.dwg`, provenance in
+  `public_corpus/SOURCES.md`, and an Examples section in the README with their real demo-mode summaries.
+- `engine/tests/test_web_corpus.py`: the examples keep the counts the README states, and SOURCES.md names every file and the commit.
 - `engine/tests/test_oda_discovery.py` (24 offline test files in total): discovery by variable, install folder and PATH; `.dwg` round trip through the CLI with a stand-in converter.
 - `engine/tests/test_anon_blocks.py`: `*U` translated once, geometry and entity counts intact, `*T`/`*D` still counted.
 - The CLI summary now reports the same gaps as the web app (`proxy_entity_count`,

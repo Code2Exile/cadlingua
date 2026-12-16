@@ -132,6 +132,28 @@ cd engine
 ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --target DE -o demo_piece_es_DE.dxf
 ```
 
+## Examples
+
+`public_corpus/web/` holds four drawings made in AutoCAD LT and published under CC0 (source and commit in
+[public_corpus/SOURCES.md](public_corpus/SOURCES.md)), each as `.dxf` plus the `.dwg` AutoCAD saved. They are in
+English, so they show what CADlingua counts and keeps; for a Spanish drawing see `public_corpus/demo_piece_es.dxf`.
+The summaries below are real output in demo mode (no key, labels only marked, nothing translated):
+
+```bash
+cd engine
+ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/web/table-2018.dxf --target DE -o table-2018_DE.dxf
+```
+
+| Example | What it holds | What the summary says |
+|---|---|---|
+| `table-2018.dxf` | One AutoCAD table | `translated_count` 0, `anonymous_block_text_count` **7**: the cells are a gap, counted and not hidden |
+| `omd-plan-2018.dxf` | Floor plan with 8 dimensions, A3 layout, 2 viewports | `translated_count` 0, `anonymous_block_text_count` **8**: the dimension text sits in `*D` blocks |
+| `attrib-2018.dxf` | Title block with attributes `HOUSE` and `A-02` | `translated_count` 1 (`HOUSE`), `skipped_count` 3: the sheet code `A-02` is kept |
+| `leader-2018.dxf` | A leader with the note `NOTE 1` | `translated_count` 1, no gaps |
+
+With a DeepL key, drop `ENGINE_DEMO=1` and set `DEEPL_API_KEY`. The `.dwg` files go through the
+[DWG flow](#dwg-files).
+
 ## What it does
 
 - Rewrites TEXT, MTEXT, block attributes, leaders and dimension text in a DXF; coordinates are untouched.
@@ -159,7 +181,7 @@ ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --targe
 ## Tests
 
 ```bash
-python run_tests.py      # 24 offline test files, no key and no network needed
+python run_tests.py      # 25 offline test files, no key and no network needed
 ```
 
 ## Project layout
