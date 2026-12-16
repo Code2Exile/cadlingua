@@ -88,7 +88,7 @@ All notable changes to this project are documented here. The format follows
   a Spanish target.
 - The validation status is `passed_unverified` (with `unverified_entities`) instead of `passed` when some entities could
   not be fingerprinted for the geometry check.
-- Before delivery, every object of the saved file (tables, blocks, entities, objects) is compared by handle with the
+- Before delivery, every object of the saved file (tables, blocks, entities, objects) is compared by handle, or by position in a DXF R12 without handles, with the
   drawing saved unchanged; only label text and the declared MTEXT height and width may differ. The check used to
   compare geometry in memory only. This is the main cost of the checks; the README gives the measurement.
 - A label the translator returns unchanged is reported as `needs_review` (`unchanged_by_translator`) instead of translated.

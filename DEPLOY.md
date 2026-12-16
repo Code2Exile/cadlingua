@@ -68,7 +68,7 @@ translate.example.com {
 }
 ```
 
-Add `ALLOWED_HOSTS=translate.example.com` to `.env` (the proxy passes that name as `Host`, and the app only answers names it knows), restart the container, then `sudo systemctl reload caddy`. Point the DNS record of `translate.example.com` at the server first.
+Add `ALLOWED_HOSTS=translate.example.com` to `.env` (the proxy passes that name as `Host`, and the app only answers write requests that come under a name it knows), restart the container, then `sudo systemctl reload caddy`. Point the DNS record of `translate.example.com` at the server first.
 
 **Before exposing it to the internet:** the service has *no login*. Anyone who can reach
 the URL can spend your DeepL quota. The app also refuses write requests from another web origin or under another

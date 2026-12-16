@@ -19,7 +19,7 @@ flowchart LR
     A[DXF drawing] --> B[Read labels: TEXT, MTEXT, attributes, leaders, dimension text]
     B --> C[Protect dimensions, tolerances, scales and codes]
     C --> D[DeepL with a glossary per language pair]
-    D --> E[Rebuild the DXF with the same coordinates; moved format and shrunk text are flagged]
+    D --> E[Rebuild the DXF with the same coordinates; moved format is flagged, shrunk text is listed in the manifest]
     B --> F[Gap scan: table and block text, GD&T stacks, proxy entities]
     E --> G[Translated DXF]
     F --> H[Report per file]
@@ -159,7 +159,7 @@ proxy the counter reports is named.
 | Code | Meaning |
 |---|---|
 | 0 | Delivered. Read the warning on stderr if the verdict is not `complete`. |
-| 1 | An error: no key, a file that cannot be read, a failed conversion, every label failed (`aborted`), an output path or a `--manifest` path that is the input drawing, a target such as `EN` or `PT` without a region. |
+| 1 | An error: no key, a file that cannot be read, a failed conversion, every label failed (`aborted`), an output path, or a `--manifest` path, that is the same as the input or the output drawing, a target such as `EN` or `PT` without a region. |
 | 2 | The input file does not exist. |
 | 3 | A check before delivery failed (`rejected`). |
 | 4 | `--require-complete` was given and the drawing was delivered but is not settled: its verdict is not `complete` or `no_labels`, or the checks could not compare everything (`passed_unverified`). |
@@ -171,7 +171,7 @@ the name you asked for if five checks pass: every label has a record and none ap
 numbers, codes, units, tolerances and `<>` are the same in every label before and after; no
 protection tag is left in a text; the label guard also holds short units next to a number (`5 in`, `24 V`);
 and the saved file as a whole matches the drawing: before translating, the drawing is saved unchanged as a baseline,
-and at the end both files are read raw and every object is compared by handle in TABLES, BLOCKS, ENTITIES and OBJECTS
+and at the end both files are read raw and every object is compared by handle (by position in a DXF R12, which has no handles) in TABLES, BLOCKS, ENTITIES and OBJECTS
 (HEADER, CLASSES and the dictionary entry where ezdxf stamps its version and the time are left out). Only the text of
 the labels and the height and width of an MTEXT, as the label's record declares them, may differ. If one check fails, the
 CLI exits with code 3, writes nothing under the requested name (the file is kept as `<name>.rejected.dxf`) and the
