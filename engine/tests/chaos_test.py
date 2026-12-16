@@ -1,4 +1,4 @@
-"""Chaos / fuzz tests for DXF engine.
+r"""Chaos / fuzz tests for DXF engine.
 
 Generates synthetic DXFs with malicious/edge MTEXT content + stresses the
 classifier and tokenizer. Runs offline with MockTranslator. Goal: prove the

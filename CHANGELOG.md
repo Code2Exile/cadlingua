@@ -58,6 +58,11 @@ All notable changes to this project are documented here. The format follows
   (`*D`), which are a render cache that AutoCAD rebuilds from the table cells and the dimension text.
 
 ### Added
+- `.github/workflows/ci.yml`: Python 3.12 and 3.13, `run_tests.py`, `scrub_check.py` and gitleaks over the whole
+  history, on every push to `main` and every pull request. Actions are pinned to commit SHAs, gitleaks is a pinned
+  release checked against its SHA-256, and there are no secrets and no DeepL key. The suite was run on Linux with
+  Python 3.12.3 before this was written (22/22); the workflow itself has not run on GitHub yet.
+- `requirements-dev.txt` for test and CI tooling (it only pulls in `requirements.txt` for now).
 - `backend/tests/test_single_user.py`: no login, 12 translations in a row without a 429, no webhook route, no SaaS modules.
 - `public_corpus/web/`: four AutoCAD drawings (CC0, from omd-test-drawings) with `.dxf` and `.dwg`, provenance in
   `public_corpus/SOURCES.md`, and an Examples section in the README with their real demo-mode summaries.

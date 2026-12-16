@@ -1,0 +1,4 @@
+# Tools for running the tests and CI, on top of the runtime requirements.
+# The offline suite (python run_tests.py) needs nothing beyond requirements.txt today; this file is where
+# test tooling goes (for example pytest, once the tests are moved to it).
+-r requirements.txt

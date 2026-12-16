@@ -13,6 +13,7 @@ pull requests are the most useful contributions.
 
 2. Add a test next to the code you change (`engine/tests/`, `backend/tests/`, `trust/tests/`).
    The tests are plain scripts run by `run_tests.py`; no pytest needed.
+   Continuous integration (`.github/workflows/ci.yml`) runs that suite on Python 3.12 and 3.13, `scrub_check.py` and gitleaks on every pull request.
 3. Keep one change per pull request and explain what it fixes and how you checked it.
 
 ## Drawings
