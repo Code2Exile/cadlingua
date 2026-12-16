@@ -175,10 +175,13 @@ def test_validator_jumps_when_geometry_moves():
     with tmp:
         manifest = exc.manifest
         assert manifest["delivery"] == "rejected" and not out.exists()
-        assert _failed_checks(manifest) == {"geometry_by_handle"}, _failed_checks(manifest)
-        violation = manifest["validation"]["violations"][0]
-        assert violation["detail"].startswith("LINE:") and violation["handle"], violation
-    print("  [PASS] translator moves a LINE end point: REJECTED by geometry_by_handle, handle named")
+        # seen twice: in memory, and in the saved file compared with the drawing saved unchanged
+        assert _failed_checks(manifest) == {"geometry_by_handle", "saved_file_matches"}, _failed_checks(manifest)
+        violations = manifest["validation"]["violations"]
+        assert all(v["detail"].startswith("LINE:") for v in violations), violations
+        assert len({v["handle"] for v in violations}) == 1 and violations[0]["handle"], violations
+    print("  [PASS] translator moves a LINE end point: REJECTED by geometry_by_handle and by "
+          "saved_file_matches, same handle named")
 
 
 def test_validator_jumps_when_the_saved_file_differs():
@@ -200,6 +203,43 @@ def test_validator_jumps_when_the_saved_file_differs():
             assert _failed_checks(exc.manifest) == {"saved_file_matches"}, _failed_checks(exc.manifest)
             assert not out.exists()
     print("  [PASS] the file on disk differs from what was validated: REJECTED by saved_file_matches")
+
+
+def test_validator_jumps_when_the_saved_file_has_other_geometry_or_tables():
+    """The in-memory checks cannot see what changes while the file is written. The saved file is
+    read tag by tag and compared, by handle, with the drawing saved unchanged."""
+    def move_line(doc):
+        doc.modelspace().query("LINE").first.dxf.end = (999, 999)
+
+    def recolour_layer(doc):
+        doc.layers.get("0").dxf.color = 3            # not an entity: an entry of the LAYER table
+
+    def drop_a_text(doc):
+        doc.modelspace().delete_entity(doc.modelspace().query("LINE").first)
+
+    for change, expected in ((move_line, "LINE: the saved file differs"), (recolour_layer, "LAYER: the saved file differs"),
+                             (drop_a_text, "LINE missing in the saved file")):
+        class BadSave(type(make_engine())):
+            def _save_document(self, doc, path, change=change):
+                change(doc)
+                super()._save_document(doc, path)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
+            _drawing(src)
+            engine = BadSave({"deepl_api_key": "demo", "target_lang": "DE", "source_lang": "ES",
+                              "use_glossaries": False, "disable_langdetect": True})
+            engine.translator = DemoTranslator()
+            try:
+                engine.translate_document(src, out)
+                raise AssertionError(f"the validator did not jump: {change.__name__}")
+            except DeliveryRejected as exc:
+                assert _failed_checks(exc.manifest) == {"saved_file_matches"}, (change.__name__, _failed_checks(exc.manifest))
+                details = [v["detail"] for v in exc.manifest["validation"]["violations"]]
+                assert any(expected in detail for detail in details), (change.__name__, details)
+                assert not out.exists() and not list(Path(tmp).glob("*.tmp")), list(Path(tmp).iterdir())
+    print("  [PASS] changed while saving (a LINE moved, a LAYER recoloured, an entity dropped): "
+          "REJECTED by saved_file_matches, no temporary file left")
 
 
 def _record(slot, original, final, state="translated", action="translated", **extra) -> LabelRecord:
@@ -345,7 +385,9 @@ if __name__ == "__main__":
              test_entities_that_cannot_be_fingerprinted_are_not_a_plain_pass,
              test_characters_outside_the_code_page_are_not_a_mismatch,
              test_validator_jumps_when_a_dimension_is_touched, test_validator_jumps_when_geometry_moves,
-             test_validator_jumps_when_the_saved_file_differs, test_each_check_catches_its_own_violation,
+             test_validator_jumps_when_the_saved_file_differs,
+             test_validator_jumps_when_the_saved_file_has_other_geometry_or_tables,
+             test_each_check_catches_its_own_violation,
              test_protected_tokens]
     failed = 0
     for fn in tests:

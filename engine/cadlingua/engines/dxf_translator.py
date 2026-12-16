@@ -13,6 +13,7 @@ import deepl
 
 from ..deepl_client import make_client  # honours REQUESTS_CA_BUNDLE / SSL_CERT_FILE
 from .. import __version__ as ENGINE_VERSION
+from ..dxf_raw import raw_fingerprints
 from ..inventory import (ANON_DIMENSION, ANON_OTHER, ANON_TABLE, ANON_U, DIMENSION_TYPES,
                          MULTILEADER_TYPES, Inventory)
 from ..manifest import (FAILED, NEEDS_REVIEW, PRESERVED, REVIEW_WHEN_KEPT, TRANSLATED,
@@ -108,6 +109,22 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         self.failed_count = 0
         self.records = []
         self.manifest = None
+        # The baseline: the drawing saved as it is, before any change. The translated file is
+        # compared with it object by object (same writer on both sides, so what differs is what
+        # the engine changed). Saved first, so a bad output folder fails before any translation.
+        output_file = Path(output_file)
+        baseline = output_file.with_name(output_file.name + ".base.tmp")
+        doc.saveas(str(baseline))
+        try:
+            return self._translate_loaded(doc, input_file, output_file, input_sha256, baseline)
+        finally:
+            try:
+                os.remove(baseline)
+            except OSError:
+                pass
+
+    def _translate_loaded(self, doc, input_file, output_file, input_sha256, baseline):
+        """Translate the loaded document, check it and deliver it (or not)."""
         # pre-index rectangle bboxes from LWPOLYLINE so MTEXT
         # entities sitting inside them can shrink/wrap to fit the box.
         self._mtext_bbox_index = self._build_lwpolyline_bbox_index(doc) if not (
@@ -157,8 +174,12 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         after = Inventory(doc, signatures=True)
         after_texts = after.texts()
         self._save_document(doc, pending)
+        try:
+            raw = {"baseline_objects": raw_fingerprints(baseline), "saved_objects": raw_fingerprints(pending)}
+        except (OSError, ValueError) as exc:
+            raw = {"raw_error": str(exc)}       # reported as unverified, never as a plain pass
         validation = validate(inventory, before_texts, after, after_texts, records,
-                              saved=Inventory(ezdxf.readfile(str(pending))))
+                              saved=Inventory(ezdxf.readfile(str(pending))), **raw)
         delivered = validation["status"] != "failed"     # passed, or passed_unverified
         rejected_copy = None
         if delivered:

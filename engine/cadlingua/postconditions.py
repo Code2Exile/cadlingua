@@ -155,7 +155,8 @@ class _Report:
 
 
 def validate(before, before_texts: dict, after, after_texts: dict, records: list,
-             saved=None) -> dict[str, Any]:
+             saved=None, baseline_objects: dict | None = None, saved_objects: dict | None = None,
+             raw_error: str | None = None) -> dict[str, Any]:
     """Run the postconditions.
 
     before        Inventory(doc, signatures=True) taken before the engine wrote anything
@@ -164,6 +165,10 @@ def validate(before, before_texts: dict, after, after_texts: dict, records: list
     after_texts   after.texts() captured before the document is saved
     records       the engine's LabelRecord list (its claim)
     saved         Inventory of the saved file read back from disk, or None to skip that check
+    baseline_objects, saved_objects
+                  dxf_raw.raw_fingerprints of the drawing saved unchanged and of the translated
+                  file: every object of the saved file is compared with the baseline by handle
+    raw_error     why those two could not be read (the result is then `passed_unverified`)
     """
     report = _Report()
     kinds = {slot.key: slot for slot in before.slots}
@@ -262,7 +267,49 @@ def validate(before, before_texts: dict, after, after_texts: dict, records: list
                        f"the saved file has {saved.entity_count} entities, expected {after.entity_count}")
         if saved.block_names != after.block_names:
             report.add("saved_file_matches", "the saved file has a different set of blocks")
+        if baseline_objects is not None and saved_objects is not None:
+            _compare_saved_objects(report, baseline_objects, saved_objects, records)
+        elif raw_error:
+            report.unverified += 1
+            report.warnings.append(
+                f"the saved file could not be compared object by object ({raw_error})")
     return report.to_json(ran)
+
+
+def _compare_saved_objects(report: _Report, baseline: dict, saved: dict, records: list) -> None:
+    """Every object of the saved file against the drawing saved unchanged, by handle: tables,
+    blocks, entities and objects, all their tags except label text. An MTEXT may differ in its
+    height and width only as its record declares."""
+    declared = {record.handle: record.adjustments for record in records if record.adjustments}
+    for handle in baseline.keys() - saved.keys():
+        report.add("saved_file_matches", f"{baseline[handle][0]} missing in the saved file", handle=handle)
+    for handle in saved.keys() - baseline.keys():
+        report.add("saved_file_matches", f"{saved[handle][0]} only in the saved file", handle=handle)
+    for handle in baseline.keys() & saved.keys():
+        kind_before, digest_before, extra_before = baseline[handle]
+        kind_after, digest_after, extra_after = saved[handle]
+        if kind_before != kind_after:
+            report.add("saved_file_matches",
+                       f"object type in the saved file is {kind_after}, was {kind_before}", handle=handle)
+        elif digest_before != digest_after:
+            report.add("saved_file_matches",
+                       f"{kind_before}: the saved file differs from the original in data other "
+                       f"than the label text", handle=handle)
+        elif extra_before != extra_after:
+            claims = declared.get(handle) or {}
+            for name, old, new in zip(("char_height", "width"), extra_before, extra_after):
+                claim = claims.get(name)
+                if not _same_number(old, new) and not (
+                        claim and _same_number(claim[0], old) and _same_number(claim[1], new)):
+                    report.add("saved_file_matches",
+                               f"{kind_before}: {name} in the saved file is {new!r}, was {old!r}, "
+                               f"and the record does not declare it", handle=handle)
+
+
+def _same_number(first, second) -> bool:
+    """Equal as written in a DXF file (None and 0 both mean 'not set')."""
+    first, second = first or 0.0, second or 0.0
+    return abs(first - second) <= 1e-9 * max(1.0, abs(first), abs(second))
 
 
 _CODE_POINT_RX = re.compile(r"\\U\+([0-9A-Fa-f]{4})")
