@@ -41,6 +41,7 @@
   td { padding: 6px 0; border-bottom: 1px solid var(--line); }
   td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   .risk { color: var(--err); font-weight: 600; }
+  .hint { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
   footer { color: var(--muted); font-size: 13px; }
   a { color: var(--accent); }
 </style>
@@ -74,6 +75,7 @@
       </div>
       <div style="flex:0 0 auto"><button id="go" type="submit">Translate</button></div>
     </div>
+    <p class="hint">Validated so far: drawings in Spanish or English, translated to German. Other target languages go through DeepL too, but their results and the fit of the text have not been checked.</p>
     <div id="status" role="status"></div>
   </form>
 

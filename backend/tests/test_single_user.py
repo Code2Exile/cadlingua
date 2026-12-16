@@ -47,9 +47,17 @@ def test_no_hosted_service_surface():
     print("  [PASS] no webhook route, no quota in /api/health, no Supabase in the CSP, SaaS modules gone")
 
 
+def test_page_says_which_languages_are_validated():
+    _, client = _app()
+    page = client.get("/").text
+    assert "Validated so far" in page and "German" in page, "the upload page must say what is validated"
+    print("  [PASS] the upload page says that only Spanish/English to German is validated")
+
+
 if __name__ == "__main__":
     import traceback
-    tests = [test_translate_needs_no_login_and_is_never_capped, test_no_hosted_service_surface]
+    tests = [test_translate_needs_no_login_and_is_never_capped, test_no_hosted_service_surface,
+             test_page_says_which_languages_are_validated]
     failed = 0
     for fn in tests:
         try:

@@ -170,7 +170,32 @@ With a DeepL key, drop `ENGINE_DEMO=1` and set `DEEPL_API_KEY`. The `.dwg` files
 | CLI defaults: languages, glossary ids, fixed translations | `engine/config/default_config.json` | `engine/config/default_config.example.json` |
 | Company vocabulary: brand names, code formats, abbreviations | `engine/domains/private_<name>.json`, set `DOMAIN_PACK` | `engine/domains/example_industrial.json` |
 
+## Glossaries
+
+CADlingua uses a DeepL glossary only when you give it the glossary's ID. It does not create one for you and
+none ships with it. Create the glossary in your DeepL account (the website, or the API as below), copy the ID
+and set it for the language pair: `GLOSSARY_ES_DE=<id>` for the web app, or `"glossary_ids": {"ES-DE": "<id>"}`
+in `engine/config/default_config.json` for the CLI.
+
+```python
+import deepl
+
+client = deepl.DeepLClient("your-key")
+glossary = client.create_glossary("my-terms", source_lang="ES", target_lang="DE",
+                                  entries={"chapa": "Blech", "soldadura": "Schweißnaht"})
+print(glossary.glossary_id)
+```
+
+That snippet was checked against the signatures of `deepl` 2.1 and not run, because there is no DeepL key on the
+machine it was written on. Without a glossary ID the run still works: DeepL translates without your
+terminology and `glossary_active` is `false` in the summary.
+
 ## Limits worth knowing
+
+- **Validated so far:** Spanish or English drawings translated to German. The source language is detected as
+  Spanish or English only, and the text-fit logic is tuned for German. The page offers other targets
+  (French, Italian, Portuguese, Polish, Dutch, English, Spanish): they go through DeepL, but nobody has checked
+  their results or the fit.
 
 - **DXF only** in the web app; the CLI opens DWG only if you install the ODA File Converter yourself (see [DWG files](#dwg-files); non-commercial use unless you are an ODA member).
 - Text inside anonymous `*U` blocks is translated. Text in AutoCAD tables (`*T`) and in dimension blocks (`*D`) is **counted, not translated**: those blocks are only a drawing cache that AutoCAD rebuilds from the table cells and the dimension text, which the library cannot edit reliably. The report shows how many labels this leaves.
@@ -181,7 +206,7 @@ With a DeepL key, drop `ENGINE_DEMO=1` and set `DEEPL_API_KEY`. The `.dwg` files
 ## Tests
 
 ```bash
-python run_tests.py      # 20 offline test files, no key and no network needed
+python run_tests.py      # all the offline test files, no key and no network needed
 ```
 
 ## Project layout
