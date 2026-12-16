@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .engines.deepl_glossary_manager import DeepLGlossaryManager
-from .engines.dxf_translator import DWGDXFTranslator
+from .engines.dxf_translator import DWGDXFTranslator, _same_file
 from .manifest import default_manifest_path, summary_of, write_manifest
 from .postconditions import DeliveryRejected
 
@@ -291,6 +291,13 @@ def translate_file(input_path: str | Path, output_path: str | Path, config: dict
         from .demo import DemoTranslator
         translator.translator = DemoTranslator()
     target = Path(manifest_path) if manifest_path else default_manifest_path(output_path)
+    for role, drawing in (("input drawing", input_path), ("output drawing", output_path)):
+        if _same_file(target, Path(drawing)):
+            # Writing the manifest there would replace the drawing with a JSON file.
+            raise ValueError(
+                f"The manifest path is the {role} itself ({target}). Choose another name for the "
+                f"manifest: CADlingua does not overwrite a drawing with it."
+            )
     error = None
     result = None
     try:
