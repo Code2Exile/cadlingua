@@ -99,9 +99,44 @@ def test_a_label_already_in_the_target_language_is_not_sent_for_spanish_either()
     print("  [PASS] target ES: a Spanish label is not sent to translate (needs_review), an English one is")
 
 
+class _Identity(Recorder):
+    """Answers with the text it was given, as a translator does with a name or with text that is
+    already in the target language."""
+
+    def translate_text(self, text, target_lang="DE", **kwargs):
+        self.sent.append(text)
+        result = DemoTranslator.translate_text(self, text, target_lang=target_lang, **kwargs)
+        result.text = text
+        return result
+
+
+def test_a_label_the_translator_returns_unchanged_is_not_translated():
+    doc = ezdxf.new("R2018", setup=True)
+    doc.modelspace().add_text("SCHALTSCHRANK DER ANLAGE")
+    doc.modelspace().add_mtext("{\\fArial|b1;HAUPTSCHALTER DER ANLAGE}")
+    translator = _Identity()
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = Path(tmp) / "in.dxf", Path(tmp) / "out.dxf"
+        doc.saveas(str(src))
+        engine = DWGDXFTranslator({"deepl_api_key": "demo", "target_lang": "DE", "source_lang": "ES",
+                                   "use_glossaries": False, "disable_langdetect": True, "demo": True})
+        engine.translator = translator
+        engine.translate_document(src, out)
+    labels = engine.manifest["labels"]
+    assert len(translator.sent) == 2, translator.sent
+    for label in labels:
+        assert (label["state"], label["reason"]) == ("needs_review", "unchanged_by_translator"), label
+        assert label["changed"] is False and label["final"] == label["original"], label
+    assert engine.manifest["counts"]["translated"] == 0 and engine.manifest["coverage"] == "needs_review"
+    assert (engine.translated_count, engine.skipped_count) == (0, 2)
+    print("  [PASS] the translator returns the same text (TEXT and MTEXT): needs_review / "
+          "unchanged_by_translator, not translated; counted as kept")
+
+
 if __name__ == "__main__":
     import traceback
-    tests = [test_non_latin_text_is_unsupported_not_preserved,
+    tests = [test_a_label_the_translator_returns_unchanged_is_not_translated,
+             test_non_latin_text_is_unsupported_not_preserved,
              test_guessed_already_in_target_language_is_to_review,
              test_a_label_already_in_the_target_language_is_not_sent_for_spanish_either]
     failed = 0

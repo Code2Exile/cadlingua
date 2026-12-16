@@ -3,9 +3,9 @@
 # ====================================================================
 #
 # Manages DeepL-side native glossaries for maximum precision on technical
-# terminology. The MACHINE (this manager) ships; the CONTENT (curated term
-# mappings) does NOT — it is built per-customer. Curating a client's glossary
-# WITH them is the paid service, so the open-source starts EMPTY.
+# terminology. The MACHINE (this manager) ships; the CONTENT (the term mappings)
+# does not: it belongs to each company's drawings, so this starts EMPTY and you
+# supply your own.
 #
 # FEATURES:
 # - Creates/manages glossaries directly in the DeepL API
@@ -34,8 +34,8 @@ DEFAULT_NAME_PREFIX = "Glossary_"
 
 
 class DeepLGlossaryManager:
-    """Per-company DeepL glossary manager. Ships empty — terminology is curated
-    per customer (the paid service), not bundled."""
+    """Per-company DeepL glossary manager. Ships empty: the terminology is yours to
+    supply, it is not bundled."""
 
     def __init__(self, api_key: str, name_prefix: str = DEFAULT_NAME_PREFIX,
                  technical_glossaries: Optional[Dict[str, Dict[str, str]]] = None):

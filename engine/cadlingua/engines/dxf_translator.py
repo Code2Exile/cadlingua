@@ -1,7 +1,9 @@
 """DXF translation engine.
 
 Walks every layout and block definition of a DXF and translates TEXT, MTEXT, block
-attributes, ATTDEF prompts, leaders/multileaders and dimension text overrides with DeepL.
+attributes and the default text of their definitions (ATTDEF), multileaders and dimension text
+overrides with DeepL. The prompt of an ATTDEF (the question AutoCAD asks when the block is
+inserted) is not on the drawing and is not translated.
 Geometry is never touched. Dimensions, codes and tolerances are preserved, MTEXT formatting
 is kept, and German labels that would overflow their box are abbreviated or shrunk.
 
@@ -298,6 +300,13 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             record.state, record.reason = FAILED, problem[0]
             record.detail = f"{problem[1]}; answer not written: {final!r}"[:400]
             logger.warning(f"Translation of {slot.entity_type} {slot.handle} not written: {problem[1]}")
+            return record
+
+        if final == original:
+            # The translator answered with the same text (it may already be in the target
+            # language, or be a name). Nothing changed, so it is not "translated": a person looks.
+            record.action = "kept"
+            record.state, record.reason = NEEDS_REVIEW, "unchanged_by_translator"
             return record
 
         slot.write(final)
