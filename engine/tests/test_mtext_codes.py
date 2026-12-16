@@ -147,13 +147,52 @@ def test_a_column_break_separates_the_lines_and_stays_in_place():
           "where it was, each column keeping its own format")
 
 
+class _ExtraLine(Recorder):
+    """A translator that answers with one line more than it was given."""
+
+    def translate_text(self, text, target_lang="DE", **kwargs):
+        result = super().translate_text(text, target_lang=target_lang, **kwargs)
+        result.text += f"\n[{target_lang}] extra"
+        return result
+
+
+def test_a_break_before_or_after_the_text_stays_where_it_was():
+    """A column or paragraph break that opens or closes the label is not a line of the translation
+    (the translator gets the text with nothing around it). Counted as one, it found no translated
+    line to go with it and was dropped from the drawing; and with a translator that answered one
+    line too many, the real translation was thrown away and the extra line written as `translated`."""
+    contents = ["\\NLinea uno", "Linea uno\\N", "\\PLinea uno", "Linea uno\\P", "\\XLinea uno",
+                "\\N\\fArial|b1;TITULO\\N\\fArial|b0;Texto de la columna\\N",    # edges and one inside
+                "Linea uno\\P{\\C1; }"]                                          # a blank after the break
+    manifest, translator, saved = run(contents)
+    assert translator.sent == ["Linea uno"] * 5 + ["TITULO\nTexto de la columna", "Linea uno"], translator.sent
+    assert saved == ["\\N[DE] Linea uno", "[DE] Linea uno\\N", "\\P[DE] Linea uno", "[DE] Linea uno\\P",
+                     "\\X[DE] Linea uno",
+                     "\\N\\fArial|b1;[DE] TITULO\\N\\fArial|b0;[DE] Texto de la columna\\N",
+                     "[DE] Linea uno\\P{\\C1; }"], saved
+    states = [(label["state"], label["reason"]) for label in manifest["labels"]]
+    assert states == [("translated", "translated")] * len(contents), states
+    assert manifest["coverage"] == "complete" and manifest["validation"]["status"] == "passed"
+
+    manifest, _, saved = run(["\\NLinea uno", "\\PLinea uno", "Linea uno\\N"], translator=_ExtraLine())
+    assert saved == ["\\N[DE] Linea uno\\P[DE] extra", "\\P[DE] Linea uno\\P[DE] extra",
+                     "[DE] Linea uno\\P[DE] extra\\N"], saved       # nothing the translator said is lost
+    states = [(label["state"], label["reason"]) for label in manifest["labels"]]
+    assert states == [("needs_review", "inline_format_moved")] * 3, states
+    assert manifest["coverage"] == "needs_review"
+    print("  [PASS] a break before the first text or after the last one is written back in its place and "
+          "the label is translated; with a translator that adds a line the label is needs_review and "
+          "its translation is kept")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_two_character_codes_do_not_swallow_text,
              test_underlined_heading_reaches_the_translator_and_keeps_its_format,
              test_non_breaking_space_is_read_and_written_back,
              test_format_that_moved_or_was_lost_is_to_review_not_translated,
-             test_a_column_break_separates_the_lines_and_stays_in_place]
+             test_a_column_break_separates_the_lines_and_stays_in_place,
+             test_a_break_before_or_after_the_text_stays_where_it_was]
     failed = 0
     for fn in tests:
         try:
