@@ -5,6 +5,10 @@ Scans the repo for REAL secret-value shapes (not prose mentions of the
 patterns — so it won't false-positive on docs that NAME the patterns). Exit 1 if any
 hit → use as a CI/pre-build gate. Excludes itself + binaries.
 
+Scans what git would publish (tracked + untracked, minus .gitignore), so your own
+git-ignored `.env`, `engine/config/default_config.json` and runtime logs never make it
+fail. Outside a git checkout it falls back to walking the folder.
+
   python scrub_check.py            # scan, print verdict, exit 0 (clean) / 1 (leak)
 
 
@@ -12,6 +16,7 @@ This one is secrets-only and meant to run fast + often.
 """
 from __future__ import annotations
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -33,9 +38,20 @@ SKIP_SUFFIX = {".pyc", ".pyo", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".zip",
 SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv"}
 
 
+def _candidates():
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "-co", "--exclude-standard", "-z"],
+            cwd=ROOT, capture_output=True, check=True,
+        ).stdout.decode("utf-8", errors="replace")
+        return [ROOT / f for f in out.split("\0") if f]
+    except (OSError, subprocess.CalledProcessError):
+        return list(ROOT.rglob("*"))
+
+
 def main() -> int:
     hits = []
-    for p in ROOT.rglob("*"):
+    for p in _candidates():
         if not p.is_file():
             continue
         if p.resolve() == SELF:
