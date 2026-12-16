@@ -1,0 +1,5 @@
+{
+  "_comment": "Example domain pack for Spanish title blocks translated to German: the short words DeepL leaves alone or the code filter would keep. PESO goes to DeepL (Gewicht); DE is the page indicator in 'Hoja 1 DE 2' and has a fixed answer because DeepL does not translate it on its own. Use it with DOMAIN_PACK=public_corpus/domains/titleblock_es_de.json, or \"domain_pack\" in engine/config/default_config.json.",
+  "short_translatable_words": ["PESO", "DE"],
+  "short_direct_translations": {"DE|DE": "VON"}
+}

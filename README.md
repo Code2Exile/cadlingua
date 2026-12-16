@@ -212,7 +212,7 @@ With a DeepL key, drop `ENGINE_DEMO=1` and set `DEEPL_API_KEY`. The `.dwg` files
 - Rewrites TEXT, MTEXT, block attributes, leaders and dimension text in a DXF; coordinates are untouched.
 - Keeps dimensions, tolerances, scales and codes verbatim (`Ø12`, `R5`, `1:50`, `H7/h6`).
 - Preserves MTEXT formatting (paragraphs, fonts, heights). Labels that would overflow their box can be shortened with abbreviations you define in a domain pack (none by default).
-- Uses DeepL glossaries per language pair and optional per-company *domain packs* (brand names to keep, code formats, abbreviations): see `engine/domains/example_industrial.json`.
+- Uses DeepL glossaries per language pair and optional per-company *domain packs* (brand names to keep, code formats, abbreviations, short title-block words with a fixed translation): see `engine/domains/example_industrial.json` and, for `PESO` and `Hoja 1 DE 2` in Spanish to German, `public_corpus/domains/titleblock_es_de.json`. The engine itself carries no word of any language: without a pack those two short labels are kept as they are.
 - Reports what happened to every label (translated, preserved, to review, unsupported, failed) in a per-label manifest, and checks before delivery that numbers, codes and geometry did not change: see [What you get](#what-you-get).
 
 ## Your own settings stay out of git

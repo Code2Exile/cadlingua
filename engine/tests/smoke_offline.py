@@ -119,19 +119,38 @@ def test_symbol_prefix_regex_invariants() -> None:
     assert engine._SYMBOL_PREFIX_RX.match("qROTATION") is not None
 
 
-def test_short_translatable_words_class_default() -> None:
-    """C3.2 baseline: PESO and DE in class default whitelist."""
+PACK = Path(__file__).resolve().parents[2] / "public_corpus" / "domains" / "titleblock_es_de.json"
+
+
+def make_engine_with_pack() -> DWGDXFTranslator:
     engine = make_engine()
+    engine.config["domain_pack"] = str(PACK)
+    return engine
+
+
+def test_core_has_no_fixed_short_words() -> None:
+    """V16: without a domain pack the core carries no language-specific word."""
+    engine = make_engine()
+    assert DWGDXFTranslator.SHORT_TRANSLATABLE_WORDS == frozenset()
+    assert DWGDXFTranslator.SHORT_DIRECT_TRANSLATIONS == {}
+    assert engine._should_translate_text("PESO") is False
+    assert engine._should_translate_text("DE") is False
+    assert engine._merged_short_direct_translations() == {}
+
+
+def test_short_words_come_from_the_domain_pack() -> None:
+    """With the example title-block pack, PESO and DE are sent to translation."""
+    engine = make_engine_with_pack()
     assert engine._should_translate_text("PESO") is True
     assert engine._should_translate_text("DE") is True
-    # negatives — should remain preserved
+    # negatives: still preserved
     assert engine._should_translate_text("REV") is False
     assert engine._should_translate_text("MAX") is False
 
 
 def test_short_translatable_words_config_extension() -> None:
     """C3.2: cfg['short_translatable_words'] adds extra short words at runtime
-    without modifying engine class. New project with HOJA cajetín label can:
+    without modifying engine class. New project with HOJA cajetin label can:
     cfg['short_translatable_words'] = ['HOJA']."""
     engine = make_engine()
     engine.config["short_translatable_words"] = ["HOJA", "esc"]  # mixed case OK
@@ -140,17 +159,20 @@ def test_short_translatable_words_config_extension() -> None:
     assert engine._should_translate_text("REV") is False  # still preserved
 
 
-def test_short_direct_translations_config_extension() -> None:
-    """C3.2: cfg['short_direct_translations'] adds extra direct overrides."""
+def test_short_direct_translations() -> None:
+    """The pack's fixed answer gives 'Hoja 1 DE 2' -> 'VON'; without the pack the word goes to DeepL;
+    cfg['short_direct_translations'] adds more and wins over the pack."""
     engine = make_engine()
     engine.translator = _AmgdtMockTranslator()
-    # Default: DE → VON for target=DE
+    assert engine._translate_string("DE") != "VON"          # core: no fixed answer
+    engine = make_engine_with_pack()
+    engine.translator = _AmgdtMockTranslator()
     assert engine._translate_string("DE") == "VON"
-    # Add HOJA → BLATT via config
     engine.config["short_direct_translations"] = {("HOJA", "DE"): "BLATT"}
     assert engine._translate_string("HOJA") == "BLATT"
-    # Default not broken
-    assert engine._translate_string("DE") == "VON"
+    assert engine._translate_string("DE") == "VON"           # the pack answer is not lost
+    engine.config["short_direct_translations"] = {"DE|DE": "ZU"}
+    assert engine._translate_string("DE") == "ZU"            # config wins over the pack
 
 
 if __name__ == "__main__":
@@ -159,7 +181,8 @@ if __name__ == "__main__":
     test_translate_string_pass_through()
     test_has_symbol_font_detection()
     test_symbol_prefix_regex_invariants()
-    test_short_translatable_words_class_default()
+    test_core_has_no_fixed_short_words()
+    test_short_words_come_from_the_domain_pack()
     test_short_translatable_words_config_extension()
-    test_short_direct_translations_config_extension()
+    test_short_direct_translations()
     print("offline smoke: OK")

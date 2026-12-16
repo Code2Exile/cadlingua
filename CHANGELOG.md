@@ -39,7 +39,14 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 - A broken domain pack (missing file, invalid JSON, wrong shape, bad regular expression) stops the CLI with one
   ERROR line and keeps the web app from starting, naming the path and the cause; it used to become an empty
-  pack silently. (The engine's own silent fallback in `dxf_translator.py` is still there.)
+  pack silently. The engine no longer falls back to an empty pack either: `translate_document` loads the pack
+  first and raises `DomainPackError`, so a library user gets the same path and cause.
+- The core no longer carries language-specific words. `PESO` and the page indicator `DE` (`Hoja 1 DE 2` ->
+  `Blatt 1 VON 2`), which used to be fixed in `dxf_translator.py`, now come from a domain pack through the new keys
+  `short_translatable_words` and `short_direct_translations` (`"DE|DE": "VON"`), validated like the rest of the
+  pack. Example: `public_corpus/domains/titleblock_es_de.json`. Without a pack, `PESO` and `DE` are kept as
+  they are (before, they went to DeepL); the expected manifests of the corpus did not change, because no
+  corpus drawing has those labels alone.
 - One version number, `cadlingua.__version__` (0.1.0), imported by the web app and tied to the CHANGELOG by a test;
   the old 4.7.5 is gone.
 - The upload page and the README say what has been validated (Spanish or English to German) and the README

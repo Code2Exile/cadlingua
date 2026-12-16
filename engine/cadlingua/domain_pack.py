@@ -12,7 +12,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-_LIST_KEYS = ("preserve_patterns", "preserve_proper_nouns", "en_stopwords", "es_stopwords")
+_LIST_KEYS = ("preserve_patterns", "preserve_proper_nouns", "en_stopwords", "es_stopwords",
+              "short_translatable_words")
 
 
 class DomainPackError(RuntimeError):
@@ -55,4 +56,10 @@ def check_domain_pack(path: str | Path | None) -> dict[str, Any]:
     if not isinstance(abbreviations, list) or any(
             not isinstance(pair, (list, tuple)) or len(pair) != 2 for pair in abbreviations):
         raise DomainPackError(f"Domain pack {pack_path}: \"overflow_abbreviations\" must be a list of [from, to] pairs")
+    direct = pack.get("short_direct_translations", {})
+    if not isinstance(direct, dict) or any(
+            not isinstance(k, str) or k.count("|") != 1 or not all(k.split("|")) or not isinstance(v, str)
+            for k, v in direct.items()):
+        raise DomainPackError(
+            f"Domain pack {pack_path}: \"short_direct_translations\" must map \"WORD|LANG\" to a string")
     return pack

@@ -38,8 +38,11 @@ def test_json_short_direct_translations():
     eng = DWGDXFTranslator.__new__(DWGDXFTranslator)
     eng.config = {"short_direct_translations": {"HOJA|DE": "BLATT"}}
     merged = eng._merged_short_direct_translations()
-    assert merged.get(("HOJA", "DE")) == "BLATT", merged
-    assert merged.get(("DE", "DE")) == "VON", merged      # built-in default kept
+    assert merged == {("HOJA", "DE"): "BLATT"}, merged     # the core adds no word of its own
+    eng.config["domain_pack"] = str(EXAMPLE.parents[2] / "public_corpus" / "domains" / "titleblock_es_de.json")
+    eng._domain_cache = None
+    merged = eng._merged_short_direct_translations()
+    assert merged.get(("DE", "DE")) == "VON" and merged.get(("HOJA", "DE")) == "BLATT", merged
 
 
 def test_example_config_is_valid():

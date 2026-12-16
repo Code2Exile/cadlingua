@@ -38,41 +38,34 @@ class DWGDXFTranslator:
         r"(mm|cm|m|degC|deg|kg/h|kg/s|kg|MPa|Pa|bar|kW/h|kW|V|A|Hz|rpm|"
         r"m3/h|m3/min|m3|m2|Nm3/h|Nm3|l/min|l/h|l|ml|t/h|t/min|t|h|min|s|%)"
     )
-    # generalization: short uppercase words that DO need
-    # translation, bypassing the conservative ≤4-char preservation guard.
-    # Add only after observing a real cajetín/title-block leak — keep tight
-    # to avoid breaking legitimate abbreviations like REV/MAX/MIN/PNG.
-    #
-    # Class-level defaults are generic title-block words. Projects with
-    # different cajetín templates may extend via config:
-    #   cfg["short_translatable_words"] = ["HOJA", "ESC", ...]
-    #   cfg["short_direct_translations"] = {("HOJA","DE"): "BLATT", ...}
-    #   (in a JSON config file: {"HOJA|DE": "BLATT"})
-    SHORT_TRANSLATABLE_WORDS = frozenset({
-        "PESO",  # ES → GEWICHT (cajetín weight label)
-        "DE",    # ES → VON (Sheet X DE Y / Hoja X DE Y page indicator)
-    })
-    SHORT_DIRECT_TRANSLATIONS = {
-        ("DE", "DE"): "VON",  # "Sheet 1 DE 2" → "Blatt 1 VON 2"
-    }
+    # Short uppercase words that DO need translation bypass the conservative <=4-char preservation
+    # guard. The core carries none: which cajetin words they are depends on the language pair, so
+    # they come from a domain pack ("short_translatable_words": ["PESO", ...]) or from the config
+    # (cfg["short_translatable_words"]). See public_corpus/domains/titleblock_es_de.json.
+    SHORT_TRANSLATABLE_WORDS = frozenset()
+    # Fixed answers for words DeepL will not translate alone, keyed (SOURCE_WORD, TARGET_LANG):
+    # domain pack or config, as {"DE|DE": "VON"}.
+    SHORT_DIRECT_TRANSLATIONS = {}
 
     def _merged_short_translatable_words(self):
-        """Class default ∪ per-project config extension."""
+        """Class default (empty) + domain pack + per-project config extension."""
         cfg = getattr(self, "config", {}) or {}
-        extra = cfg.get("short_translatable_words") or ()
+        extra = list(self._domain().get("short_translatable_words") or ()) + list(
+            cfg.get("short_translatable_words") or ())
         return self.SHORT_TRANSLATABLE_WORDS | {str(w).upper() for w in extra}
 
     def _merged_short_direct_translations(self):
-        """Class default merged with per-project config map. Config keys may be
-        tuples, 2-element lists or, from JSON, strings "SOURCE_WORD|TARGET_LANG"."""
+        """Class default + domain pack + config map. Keys may be tuples, 2-element lists or, from
+        JSON, strings "SOURCE_WORD|TARGET_LANG"; the config wins over the pack."""
         cfg = getattr(self, "config", {}) or {}
-        extra = cfg.get("short_direct_translations") or {}
         merged = dict(self.SHORT_DIRECT_TRANSLATIONS)
-        for k, v in extra.items():
-            if isinstance(k, str) and "|" in k:      # JSON form: "WORD|LANG"
-                k = k.split("|", 1)
-            if isinstance(k, (tuple, list)) and len(k) == 2:
-                merged[(str(k[0]).upper(), str(k[1]).upper())] = str(v)
+        for source in (self._domain().get("short_direct_translations") or {},
+                       cfg.get("short_direct_translations") or {}):
+            for k, v in source.items():
+                if isinstance(k, str) and "|" in k:      # JSON form: "WORD|LANG"
+                    k = k.split("|", 1)
+                if isinstance(k, (tuple, list)) and len(k) == 2:
+                    merged[(str(k[0]).upper(), str(k[1]).upper())] = str(v)
         return merged
 
     # ---- Domain-pack loader ----
@@ -915,11 +908,9 @@ class DWGDXFTranslator:
         if not normalized or normalized == "<>":
             return False, "empty"
 
-        # whitelist short translatable words. Must be
-        # checked BEFORE PRESERVE_PATTERNS — pattern[5] (`^[A-Z0-9...]{1,2}$`)
-        # would otherwise consume "DE" / "PESO". Also bypasses the ≤4-char
-        # uppercase guard and the alpha_count≥3 filter. generalization:
-        # whitelist = class default ∪ cfg["short_translatable_words"].
+        # Whitelisted short words (domain pack / config) are checked BEFORE PRESERVE_PATTERNS:
+        # the two-letter code pattern would otherwise consume a word like "DE". They also bypass
+        # the <=4-char uppercase guard and the alpha_count>=3 filter.
         if normalized in self._merged_short_translatable_words():
             return True, "whitelisted_short_word"
 

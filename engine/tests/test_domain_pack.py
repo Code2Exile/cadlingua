@@ -29,6 +29,8 @@ def test_valid_and_absent_packs():
     assert check_domain_pack(None) == {} and check_domain_pack("  ") == {}
     pack = check_domain_pack(ROOT / "domains" / "example_industrial.json")
     assert "preserve_patterns" in pack
+    title_block = check_domain_pack(REPO / "public_corpus" / "domains" / "titleblock_es_de.json")
+    assert title_block["short_direct_translations"] == {"DE|DE": "VON"}
     print("  [PASS] no pack = {}; the example pack loads")
 
 
@@ -41,6 +43,8 @@ def test_broken_packs_name_path_and_cause():
             '"preserve_patterns" must be a list': _write(tmp, '{"preserve_patterns": "x"}', "case2.json"),
             "invalid regular expression": _write(tmp, '{"preserve_patterns": ["(unclosed"]}', "case3.json"),
             "[from, to] pairs": _write(tmp, '{"overflow_abbreviations": ["x"]}', "case4.json"),
+            '"short_translatable_words" must be a list': _write(tmp, '{"short_translatable_words": "PESO"}', "case5.json"),
+            '"WORD|LANG"': _write(tmp, '{"short_direct_translations": {"DE": "VON"}}', "case6.json"),
         }
         for cause, path in cases.items():
             try:
@@ -106,10 +110,39 @@ def test_engine_raises_on_broken_pack():
     print("  [PASS] the engine raises DomainPackError naming the file for an invalid and a missing pack")
 
 
+def test_title_block_words_need_the_pack():
+    """V16 end to end: the page indicator DE becomes VON only with the example pack; without it the
+    core keeps the 2-letter label as it is and PESO is not sent to translation."""
+    import ezdxf
+    from cadlingua.demo import DemoTranslator
+    from cadlingua.engines.dxf_translator import DWGDXFTranslator
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        src = tmp / "cajetin.dxf"
+        doc = ezdxf.new("R2018", setup=True)
+        for i, text in enumerate(["PESO", "1", "DE", "2"]):
+            doc.modelspace().add_text(text).set_placement((10 * i, 0))
+        doc.saveas(str(src))
+        finals = {}
+        for name, pack in (("core", None), ("pack", REPO / "public_corpus" / "domains" / "titleblock_es_de.json")):
+            cfg = {"deepl_api_key": "demo", "target_lang": "DE", "source_lang": "ES", "use_glossaries": False,
+                   "disable_langdetect": True}
+            if pack:
+                cfg["domain_pack"] = str(pack)
+            engine = DWGDXFTranslator(cfg)
+            engine.translator = DemoTranslator()
+            engine.translate_document(src, tmp / f"{name}.dxf")
+            finals[name] = {l["original"]: (l["final"], l["state"]) for l in engine.manifest["labels"]}
+        assert finals["core"]["DE"][0] == "DE" and finals["core"]["PESO"][0] == "PESO", finals["core"]
+        assert finals["pack"]["DE"] == ("VON", "translated"), finals["pack"]
+        assert finals["pack"]["PESO"][1] == "translated", finals["pack"]
+    print("  [PASS] without the pack DE and PESO stay as they are; with it DE -> VON and PESO is translated")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_valid_and_absent_packs, test_broken_packs_name_path_and_cause, test_cli_and_web_fail_at_startup,
-             test_engine_raises_on_broken_pack]
+             test_engine_raises_on_broken_pack, test_title_block_words_need_the_pack]
     failed = 0
     for fn in tests:
         try:
