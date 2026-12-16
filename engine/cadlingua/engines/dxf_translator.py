@@ -12,6 +12,7 @@ import ezdxf
 import deepl
 
 from ..deepl_client import make_client  # honours REQUESTS_CA_BUNDLE / SSL_CERT_FILE
+from ..telemetry import is_translated_anonymous_block
 import logging
 import subprocess
 import tempfile
@@ -548,7 +549,10 @@ class DWGDXFTranslator:
         # CRITICAL: Process ALL block definitions first
         # This ensures text in block definitions gets translated
         for block in doc.blocks:
-            if block.name and not block.name.startswith('*'):  # Skip anonymous blocks
+            # Anonymous blocks are skipped (layouts are processed below), except `*U` content
+            # blocks; `*T`/`*D` caches stay untouched and are counted by the telemetry scan.
+            if block.name and (not block.name.startswith('*')
+                               or is_translated_anonymous_block(block.name)):
                 self._process_block_definition(block)
 
         # Process all layouts (Model and Paper spaces)

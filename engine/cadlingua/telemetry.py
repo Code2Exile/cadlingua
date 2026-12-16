@@ -8,8 +8,8 @@ silence:
   - proxy_entity_count       : ACAD_PROXY_ENTITY/OBJECT — ezdxf renders but can't expose
                                their text → invisible to the engine
   - proxy_layers             : which layers carry proxy entities
-  - anonymous_block_text_count : TEXT/MTEXT/ATTDEF inside '*'-prefixed blocks the engine
-                               skips silently (*D/*T/*U), EXCLUDING layout blocks
+  - anonymous_block_text_count : TEXT/MTEXT/ATTDEF inside '*'-prefixed blocks (not `*U`) the engine
+                               skips silently (*D, *T, other *X), EXCLUDING layout blocks and the `*U` blocks it translates
   - gdt_lossy_count          : MTEXT \\S stack-fractions (GD&T) — lossy by design
   - glossary_active          : whether a glossary was available for the run
 
@@ -37,6 +37,17 @@ def _is_layout_block(name: str | None) -> bool:
     anon-block tally reflects only *D/*T/*U content blocks (fix: they were over-counted)."""
     low = (name or "").lower()
     return low.startswith("*model_space") or low.startswith("*paper_space")
+
+
+def is_translated_anonymous_block(name: str | None) -> bool:
+    """Anonymous `*U` content blocks: the engine translates their text, so it is not a gap.
+
+    Every other anonymous block stays a gap on purpose. `*T` (AutoCAD table) and `*D`
+    (dimension) blocks are only a render cache: AutoCAD rebuilds them from the ACAD_TABLE cells
+    and the DIMENSION override, which ezdxf cannot edit reliably, so translating the cache alone
+    would be lost on the next edit. Shared by the engine and the scan so they never disagree.
+    """
+    return (name or "").lower().startswith("*u")
 
 
 def _iter_block_texts(block) -> int:
@@ -72,7 +83,7 @@ def scan_doc(doc_or_path: Any) -> dict:
     # visits every entity exactly once (no double-count) and covers blocks + all layouts.
     for block in doc.blocks:
         name = getattr(block, "name", "") or ""
-        if name.startswith("*") and not _is_layout_block(name):
+        if name.startswith("*") and not _is_layout_block(name)                 and not is_translated_anonymous_block(name):
             anon_text += _iter_block_texts(block)
         for e in block:
             if e.dxftype() == "MTEXT":

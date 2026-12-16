@@ -19,10 +19,16 @@ All notable changes to this project are documented here. The format follows
 - `scrub_check.py` scans only what git would publish, so a key in your git-ignored `.env` or a
   runtime log no longer fails the test suite.
 
+### Changed
+- Text inside anonymous `*U` blocks is now translated (a block shared by several inserts once), and
+  `anonymous_block_text_count` counts only what is left: AutoCAD tables (`*T`) and dimension blocks
+  (`*D`), which are a render cache that AutoCAD rebuilds from the table cells and the dimension text.
+
 ### Added
+- `engine/tests/test_anon_blocks.py`: `*U` translated once, geometry and entity counts intact, `*T`/`*D` still counted.
 - The CLI summary now reports the same gaps as the web app (`proxy_entity_count`,
   `anonymous_block_text_count`, `gdt_lossy_count`), and the logs go to stderr so stdout is plain JSON.
-- `backend/tests/test_key_errors.py` (22 offline test files in total).
+- `backend/tests/test_key_errors.py` (23 offline test files in total).
 
 ## [0.1.0] - 2026-12-16
 

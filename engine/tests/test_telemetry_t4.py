@@ -55,7 +55,7 @@ def test_bugfix_anon_excludes_layout_blocks():
     msp = doc.modelspace()
     msp.add_text("BOMBA").set_placement((0, 0))
     msp.add_text("PLANO").set_placement((1, 1))  # 2 modelspace texts that must NOT be counted
-    blk = doc.blocks.new("*U7")                   # a real anonymous content block
+    blk = doc.blocks.new("*T7")                   # an anonymous block the engine does not translate
     blk.add_text("INSIDE_ANON")
     scan = tel.scan_doc(doc)
     check("anon counts only the *U block, not modelspace",

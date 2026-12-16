@@ -25,7 +25,7 @@ and exercise each trust check + the translator:
 |---|---|
 | `demo_piece_es.dxf` | ES labels to translate (CHAPA DE ACERO, DETALLE A) · cotas to preserve (Ø12, R5, ESC. 1:50) · GD&T stack `\SH7^h6;` (lossy by design) |
 | `demo_assembly_es.dxf` | long German-overflow candidate (VENTILACIÓN DE LA SALA DE MONTAJE) · **safety callouts** (PELIGRO ALTA TENSIÓN, NO PASAR → Tier-0) · synthetic code label · section label |
-| `demo_anonblock_es.dxf` | text inside an anonymous `*U` block (anonymous-block tally) |
+| `demo_anonblock_es.dxf` | text inside an anonymous `*U` block (the engine translates it, so it is not a gap) |
 
 ## Verification — telemetry scan over the corpus
 
@@ -38,7 +38,7 @@ silent-failure-mode signals — **confirmed on genuine AutoCAD-produced DXFs, no
 | `acad_table_with_blk_ref.dxf` | 0 | **27** | 0 |
 | `dimension_in_block.dxf` | 0 | **2** | 0 |
 | `demo_piece_es.dxf` | 0 | 0 | **1** |
-| `demo_anonblock_es.dxf` | 0 | **1** | 0 |
+| `demo_anonblock_es.dxf` | 0 | 0 | 0 |
 
 This is independent validation of the anonymous-block text check (text the engine skips silently) and
 the GD&T stack-fraction check (lossy by design) on real + synthetic plans.

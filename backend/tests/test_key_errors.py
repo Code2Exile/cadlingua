@@ -121,9 +121,9 @@ def test_cli_summary_reports_gaps():
     """README: the tool reports what it could not translate; the CLI summary must carry it too."""
     import json
     import tempfile
-    expected = {  # demo_piece_es has one stacked tolerance; demo_anonblock_es hides text in a block
+    expected = {  # demo_piece_es has one stacked tolerance; the AutoCAD table keeps its text in a *T block
         "demo_piece_es.dxf": ("gdt_lossy_count", 1),
-        "demo_anonblock_es.dxf": ("anonymous_block_text_count", 1),
+        "ezdxf_mit/acad_table_simple.dxf": ("anonymous_block_text_count", 1),
     }
     with tempfile.TemporaryDirectory() as tmp:
         for name, (key, minimum) in expected.items():

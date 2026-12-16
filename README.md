@@ -116,7 +116,7 @@ ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --targe
 ## Limits worth knowing
 
 - **DXF only** in the web app; the CLI opens DWG only if the ODA File Converter is installed locally (its own license applies).
-- Text inside anonymous blocks (AutoCAD tables, dimensions nested in blocks) is **counted, not translated**; the report shows how many.
+- Text inside anonymous `*U` blocks is translated. Text in AutoCAD tables (`*T`) and in dimension blocks (`*D`) is **counted, not translated**: those blocks are only a drawing cache that AutoCAD rebuilds from the table cells and the dimension text, which the library cannot edit reliably. The report shows how many labels this leaves.
 - Behind a proxy or antivirus that re-signs HTTPS, point `REQUESTS_CA_BUNDLE` (or `SSL_CERT_FILE`) to your CA bundle; CADlingua passes it to the DeepL client.
 - A machine translation of a drawing is an aid, not a replacement: a qualified engineer should review it before manufacturing.
 - The hosted-service parts (free-tier identity, billing) are not finished: see [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -124,7 +124,7 @@ ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --targe
 ## Tests
 
 ```bash
-python run_tests.py      # 22 offline test files, no key and no network needed
+python run_tests.py      # 23 offline test files, no key and no network needed
 ```
 
 ## Project layout
