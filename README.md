@@ -19,7 +19,7 @@ flowchart LR
     A[DXF drawing] --> B[Read labels: TEXT, MTEXT, attributes, leaders, dimension text]
     B --> C[Protect dimensions, tolerances, scales and codes]
     C --> D[DeepL with a glossary per language pair]
-    D --> E[Rebuild the DXF with the same coordinates and formatting]
+    D --> E[Rebuild the DXF with the same coordinates; moved format and shrunk text are flagged]
     B --> F[Gap scan: table and block text, GD&T stacks, proxy entities]
     E --> G[Translated DXF]
     F --> H[Report per file]
@@ -59,8 +59,8 @@ counted by state (`labels`), a verdict (`coverage`), the result of the checks ru
 (`validation`) and the path of the per-label manifest it wrote next to the drawing
 (`<output>.manifest.json`, or `--manifest PATH`). See [What you get](#what-you-get). The older
 counters (`translated_count`, `skipped_count`, `failed_count`, `proxy_entity_count`,
-`anonymous_block_text_count`, `gdt_lossy_count`) are still there. The command line refuses, before doing any work,
-an output path that is the input drawing (it would overwrite the original) and a target language DeepL would not accept
+`anonymous_block_text_count`, `gdt_lossy_count`) are still there. The command line refuses, and writes nothing,
+for an output path that is the input drawing (it would overwrite the original) and a target language DeepL would not accept
 (`EN` or `PT` without a region: use `EN-GB`, `EN-US`, `PT-PT` or `PT-BR`).
 
 The web app imports `cadlingua` as an installed package, so the install above is not optional.
@@ -293,7 +293,9 @@ terminology and `glossary_active` is `false` in the summary.
 
 ## Limits worth knowing
 
-- **Validated so far:** Spanish or English drawings translated to German. The source language is detected as
+- **Tested so far in demo mode only:** Spanish or English source drawings, German as the target. No translation
+  quality has been measured with a real DeepL key (the test suite uses a stand-in translator), so how well DeepL
+  translates technical drawings with this tool is not established here. The source language is detected as
   Spanish or English only, and the text-fit logic is tuned for German. The page offers other targets
   (French, Italian, Portuguese, Polish, Dutch, English, Spanish): they go through DeepL, but nobody has checked
   their results or the fit.
@@ -306,7 +308,7 @@ terminology and `glossary_active` is `false` in the summary.
 - Text inside anonymous `*U` blocks is translated. Text in AutoCAD tables (`*T`) and in dimension blocks (`*D`) is **counted, not translated**: those blocks are only a drawing cache that AutoCAD rebuilds from the table cells and the dimension text, which the library cannot edit reliably. The report shows how many labels this leaves.
 - Behind a proxy or antivirus that re-signs HTTPS, point `REQUESTS_CA_BUNDLE` (or `SSL_CERT_FILE`) to your CA bundle; CADlingua passes it to the DeepL client. If you reach DeepL through an HTTP proxy, note that the command line clears the proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) by default and the web app does not: pass `--keep-proxy` to keep them.
 - A machine translation of a drawing is an aid, not a replacement: a qualified engineer should review it before manufacturing.
-- CADlingua is a tool you run yourself, for one trusted user: there is no login, account system or billing. Do not expose it to the internet without access control (see [DEPLOY.md](DEPLOY.md)); it also answers only `localhost` and `127.0.0.1` unless you list other names in `ALLOWED_HOSTS`.
+- CADlingua is a tool you run yourself, for one trusted user: there is no login, account system or billing. Do not expose it to the internet without access control (see [DEPLOY.md](DEPLOY.md)); it also refuses write requests (the upload) that do not come from `localhost` or `127.0.0.1` unless you list other names in `ALLOWED_HOSTS`, while the page, its script and `/api/health` answer any host name.
 
 ## Tests
 
