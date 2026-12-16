@@ -298,6 +298,10 @@ terminology and `glossary_active` is `false` in the summary.
   (French, Italian, Portuguese, Polish, Dutch, English, Spanish): they go through DeepL, but nobody has checked
   their results or the fit.
 
+- The rule «this label is already in the target language» knows only English and Spanish word lists: for any other pair it guesses nothing and sends the label to DeepL.
+- In a DXF older than R2007 a character outside its code page (a Polish letter in an R2000 or R2004 file) is saved as `\U+XXXX`, which CAD programs read as the character, but a plain-text search of the file will not find.
+- A column break `\N` in an MTEXT joins the two words around it without a space in the text sent to the translator (`ALTA\NTENSION` is read as `ALTATENSION`).
+- The list of short units the guard protects next to a number (`5 in`, `24 V`, `40 Nm`) is closed: a unit that is not in it is not protected by that guard.
 - **DXF only** in the web app; the CLI opens DWG only if you install the ODA File Converter yourself (see [DWG files](#dwg-files); non-commercial use unless you are an ODA member).
 - Text inside anonymous `*U` blocks is translated. Text in AutoCAD tables (`*T`) and in dimension blocks (`*D`) is **counted, not translated**: those blocks are only a drawing cache that AutoCAD rebuilds from the table cells and the dimension text, which the library cannot edit reliably. The report shows how many labels this leaves.
 - Behind a proxy or antivirus that re-signs HTTPS, point `REQUESTS_CA_BUNDLE` (or `SSL_CERT_FILE`) to your CA bundle; CADlingua passes it to the DeepL client. If you reach DeepL through an HTTP proxy, note that the command line clears the proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) by default and the web app does not: pass `--keep-proxy` to keep them.
