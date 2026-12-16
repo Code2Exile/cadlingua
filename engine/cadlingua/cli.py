@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from .demo import NOTE as DEMO_NOTE, demo_enabled
 from .keycheck import key_problem
 from .runtime import configure_logging, output_path_for, prepare_config, translate_file
 
@@ -31,6 +32,10 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging(verbose=args.verbose)
 
+    demo = demo_enabled()
+    if demo:
+        print(DEMO_NOTE, file=sys.stderr)
+
     input_path = Path(args.input)
     if not input_path.exists():
         print(f"Input file not found: {input_path}", file=sys.stderr)
@@ -44,8 +49,9 @@ def main(argv: list[str] | None = None) -> int:
             target_lang=args.target,
             use_glossaries=not args.no_glossaries,
             clear_proxy=not args.keep_proxy,
+            demo=demo,
         )
-        problem = key_problem(config.get("deepl_api_key"))
+        problem = None if demo else key_problem(config.get("deepl_api_key"))
         if problem:
             print(f"ERROR: {problem}", file=sys.stderr)
             return 1

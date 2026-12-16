@@ -86,6 +86,13 @@ the report flags; the page says so in a banner and its footer reads `engine: dem
 ENGINE_DEMO=1 SELF_HOSTED=1 uvicorn app.main:app --app-dir backend --port 8000
 ```
 
+The command line honours it too, with no key:
+
+```bash
+cd engine
+ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --target DE -o demo_piece_es_DE.dxf
+```
+
 ## What it does
 
 - Rewrites TEXT, MTEXT, block attributes, leaders and dimension text in a DXF; coordinates are untouched.

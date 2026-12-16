@@ -107,6 +107,7 @@ def prepare_config(
     target_lang: str | None = None,
     use_glossaries: bool | None = None,
     clear_proxy: bool | None = None,
+    demo: bool = False,
 ) -> dict[str, Any]:
     config = load_config(config_path)
 
@@ -135,6 +136,13 @@ def prepare_config(
 
     if config.get("clear_proxy_env"):
         clear_proxy_env()
+
+    if demo:
+        # Demo mode (ENGINE_DEMO=1): stand-in translator, so no key and no glossaries.
+        config["demo"] = True
+        config["deepl_api_key"] = config.get("deepl_api_key") or "demo"
+        config["use_glossaries"] = False
+        return config
 
     if not config.get("deepl_api_key"):
         from .keycheck import MISSING
@@ -183,6 +191,9 @@ def output_path_for(input_path: str | Path, output_dir: str | Path | None, targe
 
 def translate_file(input_path: str | Path, output_path: str | Path, config: dict[str, Any]) -> dict[str, Any]:
     translator = DWGDXFTranslator(config)
+    if config.get("demo"):
+        from .demo import DemoTranslator
+        translator.translator = DemoTranslator()
     result = translator.translate_document(input_path, output_path)
     return {
         "ok": bool(result),
@@ -196,4 +207,5 @@ def translate_file(input_path: str | Path, output_path: str | Path, config: dict
         "target_lang": config.get("target_lang"),
         "glossary_pairs": sorted((config.get("glossary_ids") or {}).keys()),
         "glossary_active": bool(config.get("glossary_ids")),
+        "demo": bool(config.get("demo")),
     }

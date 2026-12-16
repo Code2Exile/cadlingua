@@ -63,24 +63,6 @@ class LocalMockEngine:
         return {"translated_count": 1, "skipped_count": 0, "failed_count": 0}
 
 
-class _DemoResult:
-    def __init__(self, text: str) -> None:
-        self.text = text
-
-
-class _DemoTranslator:
-    """Stands in for deepl.Translator in ENGINE_DEMO mode: marks each label with the
-    target language instead of translating it. No network, no key."""
-
-    def translate_text(self, text, target_lang="DE", **kwargs):
-        if isinstance(text, list):
-            return [_DemoResult(f"[{target_lang}] {t}") for t in text]
-        return _DemoResult(f"[{target_lang}] {text}")
-
-    def list_glossaries(self):
-        return []
-
-
 class RealEngineAdapter:
     """Wraps the DeepL-backed DXF engine (engine/cadlingua) behind the contract.
 
@@ -99,6 +81,8 @@ class RealEngineAdapter:
         if str(engine_dir) not in sys.path:
             sys.path.insert(0, str(engine_dir))
         from cadlingua.engines.dxf_translator import DWGDXFTranslator  # noqa: F401  (fail fast)
+        from cadlingua.demo import DemoTranslator
+        self._demo_cls = DemoTranslator
         self._cls = DWGDXFTranslator
         self._base = {
             "deepl_api_key": settings.deepl_api_key or "demo",
@@ -125,7 +109,7 @@ class RealEngineAdapter:
             cfg["glossary_id"] = glossary_id
         translator = self._cls(cfg)
         if self.demo:
-            translator.translator = _DemoTranslator()
+            translator.translator = self._demo_cls()
         translator.translate_document(in_path, out_path)
         counters = {
             "translated_count": translator.translated_count,

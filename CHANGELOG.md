@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- The CLI now honours `ENGINE_DEMO=1`, as the missing-key message promises: no key needed, labels
+  are marked `[DE] …` (nothing is translated), a stderr note says so and the summary has
+  `"demo": true`. The stand-in translator moved to `engine/cadlingua/demo.py`, shared with the web app.
 - A missing or rejected DeepL key now stops the CLI and the web app with one line that says
   what is missing and where to put it, instead of a traceback or a half-written file.
 - The DeepL client honours `REQUESTS_CA_BUNDLE` / `SSL_CERT_FILE`, so it works behind proxies

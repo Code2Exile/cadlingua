@@ -98,11 +98,30 @@ def test_cli_rejected_key_prints_one_line():
     print("  [PASS] CLI with rejected key: one line, exit 1")
 
 
+def test_cli_demo_mode_runs_without_key():
+    """The MISSING message promises ENGINE_DEMO=1; the CLI must keep that promise."""
+    import tempfile
+    import ezdxf
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "demo_out.dxf"
+        r = subprocess.run([sys.executable, "-m", "cadlingua.cli", str(REPO / "public_corpus" / "demo_piece_es.dxf"),
+                            "--target", "DE", "-o", str(out)],
+                           cwd=REPO / "engine", env=_env_without_key(ENGINE_DEMO="1"),
+                           capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, (r.returncode, r.stderr[-400:])
+        assert "Nothing is translated" in r.stderr, r.stderr[:300]
+        texts = [e.dxf.text for e in ezdxf.readfile(str(out)).modelspace().query("TEXT")]
+    assert any(t.startswith("[DE] ") for t in texts), texts
+    assert "R5" in texts, texts          # dimensions stay verbatim
+    assert '"demo": true' in r.stdout, r.stdout
+    print(f"  [PASS] CLI with ENGINE_DEMO=1 and no key: exit 0, {len(texts)} TEXT entities, labels marked")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_messages_say_what_and_where, test_key_problem_classifies,
              test_web_without_key_exits_with_one_line, test_cli_without_key_prints_one_line,
-             test_cli_rejected_key_prints_one_line]
+             test_cli_rejected_key_prints_one_line, test_cli_demo_mode_runs_without_key]
     failed = 0
     for fn in tests:
         try:

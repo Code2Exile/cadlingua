@@ -7,7 +7,7 @@ Three ways to run it, from simplest to a public server. All of them use the same
 |---|---|
 | `DEEPL_API_KEY` | DeepL key. Without it the service refuses to start, unless `ENGINE_DEMO=1`. |
 | `SELF_HOSTED=1` | One trusted local user, no daily cap. Use it for a personal or team install. |
-| `ENGINE_DEMO=1` | No key needed: valid output DXF, labels only marked `[DE] …`. A banner says so. |
+| `ENGINE_DEMO=1` | No key needed, in the web app and the CLI: valid output DXF, labels only marked `[DE] …`. A banner (web) or a stderr note (CLI) says so. |
 | `SOURCE_LANG`, `TARGET_LANG` | Default languages (DeepL codes). The page lets the user pick the target. |
 | `GLOSSARY_<SRC>_<TGT>` | DeepL glossary id for one language pair, e.g. `GLOSSARY_ES_DE`, `GLOSSARY_EN_FR`. |
 | `DOMAIN_PACK` | Path to a per-company domain pack JSON (see `engine/domains/example_industrial.json`). |
