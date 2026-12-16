@@ -61,6 +61,19 @@ counted by state (`labels`), a verdict (`coverage`), the result of the checks ru
 counters (`translated_count`, `skipped_count`, `failed_count`, `proxy_entity_count`,
 `anonymous_block_text_count`, `gdt_lossy_count`) are still there.
 
+To have a `cadlingua` command anywhere, install the engine as a package (`pip install .` from the
+repository; it installs the engine and its three dependencies, not the web app):
+
+```bash
+pip install .
+DEEPL_API_KEY=your-key cadlingua path/to/drawing.dxf --target DE
+```
+
+Installed this way it writes `output/` and `logs/` in the folder you run it from, and reads a
+config file only from `--config PATH` or the `CADLINGUA_CONFIG` variable (there is no default
+config file outside the repository). Run from the repository as above, nothing changes: it keeps
+using `engine/output`, `engine/logs` and `engine/config/default_config.json`.
+
 ## DWG files
 
 The web app takes DXF only. The command line also takes **DWG**, by converting it to DXF, translating
@@ -259,8 +272,13 @@ terminology and `glossary_active` is `false` in the summary.
 ## Tests
 
 ```bash
-python run_tests.py      # all the offline test files, no key and no network needed
+pip install -r requirements-dev.txt     # the runtime requirements plus pytest
+python run_tests.py                     # all the offline tests, no key and no network needed
 ```
+
+`run_tests.py` runs pytest and then four whole-run checks (fuzzed drawings, a dry run over the
+corpora, the demo corpus, a secret-shape scan). One file at a time:
+`python -m pytest engine/tests/test_inventory.py`, or just `python engine/tests/test_inventory.py`.
 
 ## Project layout
 

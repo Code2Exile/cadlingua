@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from cadlingua.engines.dxf_translator import DWGDXFTranslator  # noqa: E402
-from tests.headless_dryrun import MockDeepLTranslator, make_engine  # noqa: E402
+from headless_dryrun import MockDeepLTranslator, make_engine  # noqa: E402
 
 OUTPUT_DIR = ROOT / "output" / "chaos"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

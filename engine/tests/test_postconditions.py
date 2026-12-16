@@ -31,7 +31,7 @@ from cadlingua.demo import DemoResult, DemoTranslator  # noqa: E402
 from cadlingua.inventory import Inventory  # noqa: E402
 from cadlingua.manifest import LabelRecord  # noqa: E402
 from cadlingua.postconditions import CHECKS, DeliveryRejected, protected_tokens, validate  # noqa: E402
-from tests.test_inventory import CORPUS, build_everything, make_engine  # noqa: E402
+from test_inventory import CORPUS, build_everything, make_engine  # noqa: E402
 
 
 def _drawing(path: Path) -> None:

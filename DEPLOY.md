@@ -23,7 +23,7 @@ cp .env.example .env                 # then put your DeepL key in .env
 uvicorn app.main:app --app-dir backend --port 8000 --env-file .env
 ```
 
-Open http://127.0.0.1:8000. Check it with `python run_tests.py` (no key needed).
+Open http://127.0.0.1:8000. Check it with `pip install -r requirements-dev.txt` and `python run_tests.py` (no key needed).
 
 ## 2. Docker
 

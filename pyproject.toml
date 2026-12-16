@@ -1,0 +1,44 @@
+# Packaging of the engine and its command line. The web app (backend/) is run from the repository
+# with uvicorn and is not part of the package; requirements.txt stays the way to install everything.
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cadlingua"
+dynamic = ["version"]
+description = "Translate the text of DXF and DWG technical drawings with DeepL: geometry, dimensions and codes stay, and a manifest says what happened to every label."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
+# Keep in step with requirements.txt (engine/tests/test_packaging.py checks it).
+dependencies = [
+    "ezdxf>=1.4.2",
+    "deepl>=1.20.0,<3",
+    "langdetect>=1.0.9",
+]
+
+[project.optional-dependencies]
+web = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "python-multipart>=0.0.6",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+cadlingua = "cadlingua.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "cadlingua.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["engine"]
+include = ["cadlingua*"]
+
+[tool.pytest.ini_options]
+# `python run_tests.py` is the entry point: it runs pytest and then the checks that are whole-run
+# scripts, not test functions (chaos, dry run over the corpora, demo corpus validation, secret scan).
+testpaths = ["backend/tests", "trust/tests", "engine/tests"]
+python_files = ["test_*.py", "smoke_offline.py", "h_fixes_regression.py"]

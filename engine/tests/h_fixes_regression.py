@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parent))
 
 from cadlingua.engines.dxf_translator import DWGDXFTranslator  # noqa: E402
-from tests.headless_dryrun import MockDeepLTranslator, make_engine  # noqa: E402
+from headless_dryrun import MockDeepLTranslator, make_engine  # noqa: E402
 
 OUTPUT_DIR = ROOT / "output" / "h_fixes_regression"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -129,7 +129,7 @@ def _make_engine_with_translator(translator, extra_config=None):
 # H1 tests — silent-failure surfacing
 # ---------------------------------------------------------------------------
 
-def test_h1_full_outage_raises() -> tuple[bool, str]:
+def check_h1_full_outage_raises() -> tuple[bool, str]:
     """Engine MUST raise when every translation call fails (full outage)."""
     src = OUTPUT_DIR / "h1_full_outage_in.dxf"
     out = OUTPUT_DIR / "h1_full_outage_out.dxf"
@@ -147,7 +147,7 @@ def test_h1_full_outage_raises() -> tuple[bool, str]:
         return False, f"raised wrong exception type {type(e).__name__}: {e!r}"
 
 
-def test_h1_partial_outage_warns_but_ships() -> tuple[bool, str]:
+def check_h1_partial_outage_warns_but_ships() -> tuple[bool, str]:
     """Engine MUST log warning + ship partial DXF when some entities fail."""
     src = OUTPUT_DIR / "h1_partial_in.dxf"
     out = OUTPUT_DIR / "h1_partial_out.dxf"
@@ -175,7 +175,7 @@ def test_h1_partial_outage_warns_but_ships() -> tuple[bool, str]:
                    f"translated={engine.translated_count} (expected 2/2)")
 
 
-def test_h1_ignore_failures_config() -> tuple[bool, str]:
+def check_h1_ignore_failures_config() -> tuple[bool, str]:
     """ignore_translation_failures=True suppresses the full-outage raise."""
     src = OUTPUT_DIR / "h1_ignore_in.dxf"
     out = OUTPUT_DIR / "h1_ignore_out.dxf"
@@ -197,7 +197,7 @@ def test_h1_ignore_failures_config() -> tuple[bool, str]:
 # H2 tests — multi-paragraph MTEXT structure
 # ---------------------------------------------------------------------------
 
-def test_h2_three_paragraph_structure_preserved() -> tuple[bool, str]:
+def check_h2_three_paragraph_structure_preserved() -> tuple[bool, str]:
     """3-paragraph MTEXT must keep 2 \\P breaks after paragraph-preserving translation."""
     src = OUTPUT_DIR / "h2_3para_in.dxf"
     out = OUTPUT_DIR / "h2_3para_out.dxf"
@@ -218,7 +218,7 @@ def test_h2_three_paragraph_structure_preserved() -> tuple[bool, str]:
     return False, f"\\P count = {p_count}, expected 2 (raw={raw[:200]!r})"
 
 
-def test_h2_single_paragraph_unchanged() -> tuple[bool, str]:
+def check_h2_single_paragraph_unchanged() -> tuple[bool, str]:
     """Single-paragraph MTEXT must NOT have spurious \\P added (legacy path)."""
     src = OUTPUT_DIR / "h2_single_in.dxf"
     out = OUTPUT_DIR / "h2_single_out.dxf"
@@ -238,7 +238,7 @@ def test_h2_single_paragraph_unchanged() -> tuple[bool, str]:
     return False, f"unexpected \\P inserted: count={p_count} (raw={raw[:200]!r})"
 
 
-def test_h2_mismatched_paragraph_count_falls_back() -> tuple[bool, str]:
+def check_h2_mismatched_paragraph_count_falls_back() -> tuple[bool, str]:
     """If DeepL collapses 3 paragraphs to 1, legacy path takes over (no crash)."""
     class CollapsingTranslator:
         calls = 0
@@ -273,7 +273,7 @@ def test_h2_mismatched_paragraph_count_falls_back() -> tuple[bool, str]:
 # H3 tests — mixed-language glossary application
 # ---------------------------------------------------------------------------
 
-def test_h3_mixed_language_returns_lang_not_none() -> tuple[bool, str]:
+def check_h3_mixed_language_returns_lang_not_none() -> tuple[bool, str]:
     """`FAN de la bomba` (EN 'fan' + ES 'de la bomba') used to return None; now picks
     a concrete source lang via langdetect tiebreaker."""
     engine = _make_engine_with_translator(MockDeepLTranslator())
@@ -283,7 +283,7 @@ def test_h3_mixed_language_returns_lang_not_none() -> tuple[bool, str]:
     return False, f"tiebreaker returned {detected!r}, expected 'ES' or 'EN'"
 
 
-def test_h3_mixed_short_text_falls_back_to_config() -> tuple[bool, str]:
+def check_h3_mixed_short_text_falls_back_to_config() -> tuple[bool, str]:
     """Mixed-lang text too short for langdetect should use config['source_lang']."""
     engine = _make_engine_with_translator(
         MockDeepLTranslator(),
@@ -299,7 +299,7 @@ def test_h3_mixed_short_text_falls_back_to_config() -> tuple[bool, str]:
     return False, f"expected ES (from config), got {detected!r}"
 
 
-def test_h3_pure_english_unchanged() -> tuple[bool, str]:
+def check_h3_pure_english_unchanged() -> tuple[bool, str]:
     """Pure EN content still detects as EN (regression: no langdetect interference)."""
     engine = _make_engine_with_translator(MockDeepLTranslator())
     detected = engine._detect_source_lang("hot water tank with cooling fan unit")
@@ -308,7 +308,7 @@ def test_h3_pure_english_unchanged() -> tuple[bool, str]:
     return False, f"got {detected!r}, expected 'EN'"
 
 
-def test_h3_pure_spanish_unchanged() -> tuple[bool, str]:
+def check_h3_pure_spanish_unchanged() -> tuple[bool, str]:
     """Pure ES content still detects as ES (regression)."""
     engine = _make_engine_with_translator(MockDeepLTranslator())
     detected = engine._detect_source_lang("valvula de la bomba con filtro")
@@ -322,17 +322,31 @@ def test_h3_pure_spanish_unchanged() -> tuple[bool, str]:
 # ---------------------------------------------------------------------------
 
 TESTS = [
-    ("H1 full outage raises", test_h1_full_outage_raises),
-    ("H1 partial outage warns+ships", test_h1_partial_outage_warns_but_ships),
-    ("H1 ignore_translation_failures config", test_h1_ignore_failures_config),
-    ("H2 3-paragraph structure preserved", test_h2_three_paragraph_structure_preserved),
-    ("H2 single-paragraph unchanged", test_h2_single_paragraph_unchanged),
-    ("H2 mismatched paragraph count falls back", test_h2_mismatched_paragraph_count_falls_back),
-    ("H3 mixed-lang returns concrete lang", test_h3_mixed_language_returns_lang_not_none),
-    ("H3 mixed short falls back to config", test_h3_mixed_short_text_falls_back_to_config),
-    ("H3 pure EN unchanged", test_h3_pure_english_unchanged),
-    ("H3 pure ES unchanged", test_h3_pure_spanish_unchanged),
+    ("H1 full outage raises", check_h1_full_outage_raises),
+    ("H1 partial outage warns+ships", check_h1_partial_outage_warns_but_ships),
+    ("H1 ignore_translation_failures config", check_h1_ignore_failures_config),
+    ("H2 3-paragraph structure preserved", check_h2_three_paragraph_structure_preserved),
+    ("H2 single-paragraph unchanged", check_h2_single_paragraph_unchanged),
+    ("H2 mismatched paragraph count falls back", check_h2_mismatched_paragraph_count_falls_back),
+    ("H3 mixed-lang returns concrete lang", check_h3_mixed_language_returns_lang_not_none),
+    ("H3 mixed short falls back to config", check_h3_mixed_short_text_falls_back_to_config),
+    ("H3 pure EN unchanged", check_h3_pure_english_unchanged),
+    ("H3 pure ES unchanged", check_h3_pure_spanish_unchanged),
 ]
+
+
+def _asserting(check):
+    """The same check as a pytest test: a (False, message) result is a failed assertion."""
+    def test():
+        ok, message = check()
+        assert ok, message
+    test.__name__ = check.__name__.replace("check_", "test_", 1)
+    test.__doc__ = check.__doc__
+    return test
+
+
+for _name, _check in TESTS:
+    globals()[_check.__name__.replace("check_", "test_", 1)] = _asserting(_check)
 
 
 def main() -> int:
