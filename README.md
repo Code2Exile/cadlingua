@@ -197,8 +197,7 @@ ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --targe
 
 ## Examples
 
-`public_corpus/web/` holds four drawings made in AutoCAD LT and published under CC0 (source and commit in
-[public_corpus/SOURCES.md](public_corpus/SOURCES.md)), each as `.dxf` plus the `.dwg` AutoCAD saved. They are in
+`public_corpus/web/` holds five drawings: four made in AutoCAD LT and published under CC0, each as `.dxf` plus the `.dwg` AutoCAD saved, and one civil-engineering section under Apache-2.0 (`EXA-CIV-SEC-001.dxf`, used with attribution: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Source and commit of each: [public_corpus/SOURCES.md](public_corpus/SOURCES.md). They are in
 English, so they show what CADlingua counts and keeps; for a Spanish drawing see `public_corpus/demo_piece_es.dxf`.
 The summaries below are real output in demo mode (no key, labels only marked, nothing translated):
 
@@ -213,6 +212,7 @@ ENGINE_DEMO=1 python -m cadlingua.cli ../public_corpus/web/table-2018.dxf --targ
 | `omd-plan-2018.dxf` | Floor plan with 8 dimensions, A3 layout, 2 viewports | `translated_count` 0, `anonymous_block_text_count` **8**: the dimension text sits in `*D` blocks and is all numbers (`10000`, `R1000`, `27°`): 8 `preserved`, coverage `complete` |
 | `attrib-2018.dxf` | Title block with attributes `HOUSE` and `A-02` | `translated_count` 1 (`HOUSE`), `skipped_count` 3: the sheet codes `A-02` and `A-01` are `preserved`, the default `PLAN` is `needs_review` (four capitals are kept as if they were a code) |
 | `leader-2018.dxf` | A leader with the note `NOTE 1` | `translated_count` 1, coverage `complete` |
+| `EXA-CIV-SEC-001.dxf` | A channel typical section with its title block (82 labels) | `translated_count` 28 (`TYPICAL SECTION`, `CHANNEL TYPICAL SECTION`…), 44 `preserved` (dimensions, dates, single letters), 10 `needs_review` (`REV`, `BY`, `AB`: short capitals kept as if they were codes), no gaps |
 
 The expected manifest of each corpus drawing is in `public_corpus/expected_manifests/`; a test
 compares them label by label.

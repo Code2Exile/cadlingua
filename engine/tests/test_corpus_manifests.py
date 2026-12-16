@@ -96,7 +96,7 @@ def update() -> int:
 
 
 def test_every_corpus_drawing_matches_its_expected_manifest():
-    assert len(DRAWINGS) == 11, [p.name for p in DRAWINGS]
+    assert len(DRAWINGS) == 12, [p.name for p in DRAWINGS]
     labels = 0
     for path in DRAWINGS:
         target = _expected_path(path)

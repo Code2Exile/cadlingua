@@ -132,6 +132,10 @@ All notable changes to this project are documented here. The format follows
   with 75,000 entities: 13.1 s, 6.3 s before).
 
 ### Added
+- A fifth example, `public_corpus/web/EXA-CIV-SEC-001.dxf` (a civil-engineering typical section, 82 labels, from
+  African River Corridors' technical_drawings_for_agents, Apache-2.0, commit c225b86, unmodified), with its
+  licence and NOTICE beside it, an entry in `THIRD_PARTY_NOTICES.md`, a row in the README Examples table and its
+  expected manifest. Demo mode: 28 translated, 54 kept, no gaps.
 - `pyproject.toml`: the engine is an installable package (`pip install .`) with a `cadlingua`
   command; the version comes from `cadlingua.__version__`, the dependencies are the ones of
   `requirements.txt` (the web ones as the `web` extra), which stays the way to install everything.
