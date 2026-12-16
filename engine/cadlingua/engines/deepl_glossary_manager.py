@@ -23,8 +23,7 @@
 
 import deepl
 
-# deepl>=2 renamed Translator to DeepLClient (same translate_text API).
-_DeepLClient = getattr(deepl, "DeepLClient", None) or deepl.Translator
+from ..deepl_client import make_client  # honours REQUESTS_CA_BUNDLE / SSL_CERT_FILE
 import logging
 import os
 from typing import Dict, Optional
@@ -40,7 +39,7 @@ class DeepLGlossaryManager:
 
     def __init__(self, api_key: str, name_prefix: str = DEFAULT_NAME_PREFIX,
                  technical_glossaries: Optional[Dict[str, Dict[str, str]]] = None):
-        self.translator = _DeepLClient(api_key)
+        self.translator = make_client(api_key)
         self.name_prefix = name_prefix or DEFAULT_NAME_PREFIX
         self.glossary_cache: Dict[str, str] = {}  # {lang_pair: glossary_id}
 

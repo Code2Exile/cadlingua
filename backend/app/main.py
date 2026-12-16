@@ -94,7 +94,11 @@ def _setup_logging(level: str) -> None:
 _setup_logging(settings.log_level)
 logger = logging.getLogger("cadlingua")
 
-engine = build_engine(settings)
+try:
+    engine = build_engine(settings)
+except RuntimeError as exc:
+    # Missing or rejected DeepL key: one clear line instead of a traceback.
+    raise SystemExit(f"ERROR: {exc}") from None
 # "demo": real engine, fake translator (ENGINE_DEMO=1) · "mock": offline test double · "deepl": real.
 if getattr(engine, "demo", False):
     ENGINE_TAG = "demo, no translation"

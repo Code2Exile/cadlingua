@@ -137,9 +137,8 @@ def prepare_config(
         clear_proxy_env()
 
     if not config.get("deepl_api_key"):
-        raise ValueError(
-            "DeepL API key missing. Set DEEPL_API_KEY, pass --api-key, or edit config/default_config.json."
-        )
+        from .keycheck import MISSING
+        raise ValueError(MISSING)
 
     if config.get("use_glossaries"):
         config["glossary_ids"] = resolve_glossaries(config)

@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from .keycheck import key_problem
 from .runtime import configure_logging, output_path_for, prepare_config, translate_file
 
 
@@ -44,6 +45,10 @@ def main(argv: list[str] | None = None) -> int:
             use_glossaries=not args.no_glossaries,
             clear_proxy=not args.keep_proxy,
         )
+        problem = key_problem(config.get("deepl_api_key"))
+        if problem:
+            print(f"ERROR: {problem}", file=sys.stderr)
+            return 1
         output_path = Path(args.output) if args.output else output_path_for(input_path, args.output_dir, config["target_lang"])
         summary = translate_file(input_path, output_path, config)
     except Exception as exc:

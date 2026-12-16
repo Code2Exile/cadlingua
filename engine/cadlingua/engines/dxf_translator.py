@@ -11,8 +11,7 @@ from pathlib import Path
 import ezdxf
 import deepl
 
-# deepl>=2 renamed Translator to DeepLClient (same translate_text API).
-_DeepLClient = getattr(deepl, "DeepLClient", None) or deepl.Translator
+from ..deepl_client import make_client  # honours REQUESTS_CA_BUNDLE / SSL_CERT_FILE
 import logging
 import subprocess
 import tempfile
@@ -208,7 +207,7 @@ class DWGDXFTranslator:
 
     def __init__(self, config=None):
         self.config = config or {}
-        self.translator = _DeepLClient(self.config.get('deepl_api_key'))
+        self.translator = make_client(self.config.get('deepl_api_key'))
         self.translated_count = 0
         self.skipped_count = 0
         # H1: expose DeepL/translation exceptions instead of silent log-only.

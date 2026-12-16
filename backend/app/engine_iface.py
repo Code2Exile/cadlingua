@@ -155,12 +155,12 @@ def build_engine(settings) -> TranslatorEngine:
         return LocalMockEngine()
     if getattr(settings, "demo", False):
         return RealEngineAdapter(settings, demo=True)
-    if not getattr(settings, "deepl_api_key", ""):
-        raise RuntimeError(
-            "DEEPL_API_KEY is not set. Set it to use the real engine, "
-            "or run with ENGINE_DEMO=1 for an offline demo."
-        )
-    return RealEngineAdapter(settings)
+    adapter = RealEngineAdapter(settings)  # puts engine/ on sys.path
+    from cadlingua.keycheck import key_problem
+    problem = key_problem(getattr(settings, "deepl_api_key", ""))
+    if problem:
+        raise RuntimeError(problem)
+    return adapter
 
 
 def capability_summary(engine: TranslatorEngine) -> dict:
