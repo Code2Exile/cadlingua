@@ -2,7 +2,7 @@
 
 Env vars:
   DEEPL_API_KEY, TARGET_LANG, SOURCE_LANG, GLOSSARY_<SRC>_<TGT> (any pair, e.g. GLOSSARY_ES_DE),
-  MAX_UPLOAD_MB, CORS_ORIGINS, ALLOW_UNSAFE_CORS, REQUEST_TIMEOUT_S, LOG_LEVEL
+  MAX_UPLOAD_MB, CORS_ORIGINS, ALLOW_UNSAFE_CORS, LOG_LEVEL, DOMAIN_PACK
   ENGINE_DEMO  — '1' = real engine + fake translator (valid DXF, labels marked [LANG]), no key needed
   ENGINE_MOCK  — '1' = offline test double (used by the test suite)
 There is one mode: a tool you run yourself, for one trusted user. No login, accounts or quotas.
@@ -42,7 +42,6 @@ class Settings:
     use_mock: bool
     max_upload_mb: int
     cors_origins: list
-    request_timeout_s: int
     log_level: str
     demo: bool = False
 
@@ -72,7 +71,6 @@ class Settings:
             use_mock=use_mock,
             max_upload_mb=int(os.environ.get("MAX_UPLOAD_MB", "50")),
             cors_origins=cors_origins,
-            request_timeout_s=int(os.environ.get("REQUEST_TIMEOUT_S", "600")),
             log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
             demo=os.environ.get("ENGINE_DEMO", "0") == "1",
         )

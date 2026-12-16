@@ -10,8 +10,8 @@ Three ways to run it, from simplest to a public server. All of them use the same
 | `ENGINE_DEMO=1` | No key needed, in the web app and the CLI: valid output DXF, labels only marked `[DE] …`. A banner (web) or a stderr note (CLI) says so. |
 | `SOURCE_LANG`, `TARGET_LANG` | Default languages (DeepL codes). The page lets the user pick the target. |
 | `GLOSSARY_<SRC>_<TGT>` | DeepL glossary id for one language pair, e.g. `GLOSSARY_ES_DE`, `GLOSSARY_EN_FR`. |
-| `DOMAIN_PACK` | Path to a per-company domain pack JSON (see `engine/domains/example_industrial.json`). |
-| `MAX_UPLOAD_MB`, `REQUEST_TIMEOUT_S`, `LOG_LEVEL` | Limits and logging. |
+| `DOMAIN_PACK` | Path to a per-company domain pack JSON (see `engine/domains/example_industrial.json`). A missing or broken pack stops the start with its path and the cause. |
+| `MAX_UPLOAD_MB`, `LOG_LEVEL` | Upload size limit (default 50) and log level. There is no request timeout setting: a translation runs until it ends. |
 
 ## 1. On your own computer
 

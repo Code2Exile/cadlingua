@@ -45,7 +45,7 @@ except Exception:  # pragma: no cover - engine not importable yet
         d = t + f + p + a
         return round(t / d, 4) if d > 0 else 1.0
 
-APP_VERSION = "0.1.0"
+from cadlingua import __version__ as APP_VERSION  # the engine package owns the version
 
 settings = Settings.from_env()
 
