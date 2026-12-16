@@ -12,6 +12,7 @@ import ezdxf
 import deepl
 
 from ..deepl_client import make_client  # honours REQUESTS_CA_BUNDLE / SSL_CERT_FILE
+from ..domain_pack import check_domain_pack
 from ..oda import find_oda_converter
 from .. import __version__ as ENGINE_VERSION
 from ..inventory import (ANON_DIMENSION, ANON_OTHER, ANON_TABLE, ANON_U, DIMENSION_TYPES,
@@ -86,12 +87,7 @@ class DWGDXFTranslator:
         dom = dict(cfg.get("domain") or {})
         path = cfg.get("domain_pack")
         if not dom and path:
-            try:
-                import json as _json
-                from pathlib import Path as _Path
-                dom = _json.loads(_Path(path).read_text(encoding="utf-8"))
-            except Exception:
-                dom = {}
+            dom = check_domain_pack(path)      # a pack that cannot be read raises, naming path and cause
         self._domain_cache = dom
         return dom
 
@@ -297,6 +293,10 @@ class DWGDXFTranslator:
         """Translate DWG or DXF document"""
         input_file = Path(input_path)
         output_file = Path(output_path)
+
+        # Load the domain pack before any label: an error raised later, inside the per-label
+        # handlers, would be logged and swallowed.
+        self._domain()
 
         # Check if it's a DWG file
         if input_file.suffix.lower() == '.dwg':

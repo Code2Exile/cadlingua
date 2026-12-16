@@ -81,9 +81,35 @@ def test_cli_and_web_fail_at_startup():
     print("  [PASS] CLI (exit 1, one ERROR line) and web app (refuses to start) name the broken pack")
 
 
+def test_engine_raises_on_broken_pack():
+    """The engine itself (not only the CLI start-up check) stops with the pack path and the cause."""
+    from cadlingua.demo import DemoTranslator
+    from cadlingua.engines.dxf_translator import DWGDXFTranslator
+    src = REPO / "public_corpus" / "demo_piece_es.dxf"
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        cases = {"not valid JSON": _write(tmp, '{"preserve_patterns": ["a",]}', "bad.json"),
+                 "not found": tmp / "missing.json"}
+        for cause, pack in cases.items():
+            engine = DWGDXFTranslator({"deepl_api_key": "demo", "target_lang": "DE", "source_lang": "ES",
+                                       "use_glossaries": False, "disable_langdetect": True,
+                                       "domain_pack": str(pack)})
+            engine.translator = DemoTranslator()
+            out = tmp / f"out_{pack.stem}.dxf"
+            try:
+                engine.translate_document(src, out)
+            except DomainPackError as exc:
+                assert str(pack) in str(exc) and cause in str(exc), str(exc)
+            else:
+                raise AssertionError(f"translated with a broken pack ({cause})")
+            assert not out.exists(), "a broken pack must not leave a translated file"
+    print("  [PASS] the engine raises DomainPackError naming the file for an invalid and a missing pack")
+
+
 if __name__ == "__main__":
     import traceback
-    tests = [test_valid_and_absent_packs, test_broken_packs_name_path_and_cause, test_cli_and_web_fail_at_startup]
+    tests = [test_valid_and_absent_packs, test_broken_packs_name_path_and_cause, test_cli_and_web_fail_at_startup,
+             test_engine_raises_on_broken_pack]
     failed = 0
     for fn in tests:
         try:
