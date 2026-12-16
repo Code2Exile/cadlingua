@@ -89,7 +89,8 @@ def update() -> int:
     EXPECTED.mkdir(exist_ok=True)
     for path in DRAWINGS:
         target = _expected_path(path)
-        target.write_text(json.dumps(_run(path), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        target.write_text(json.dumps(_run(path), indent=2, ensure_ascii=False) + "\n",
+                          encoding="utf-8", newline="\n")
         print(f"  wrote {target.relative_to(CORPUS.parent).as_posix()}")
     return 0
 
