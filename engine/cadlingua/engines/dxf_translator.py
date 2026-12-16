@@ -16,7 +16,8 @@ from .. import __version__ as ENGINE_VERSION
 from ..inventory import (ANON_DIMENSION, ANON_OTHER, ANON_TABLE, ANON_U, DIMENSION_TYPES,
                          MULTILEADER_TYPES, Inventory)
 from ..manifest import (FAILED, NEEDS_REVIEW, PRESERVED, REVIEW_WHEN_KEPT, TRANSLATED,
-                        UNSUPPORTED, UNSUPPORTED_WHEN_KEPT, LabelRecord, build_manifest)
+                        UNSUPPORTED, UNSUPPORTED_WHEN_KEPT, LabelRecord, build_manifest,
+                        sha256_of)
 from ..mtext import count_stacks, format_displaced
 from ..postconditions import DeliveryRejected, label_problem, rejection_message, validate
 from ..telemetry import is_safety_text
@@ -30,6 +31,16 @@ import logging
 import os
 
 logger = logging.getLogger(__name__)
+
+
+def _same_file(first: Path, second: Path) -> bool:
+    """True if the two paths name one file, however they are spelled (the second may not exist)."""
+    try:
+        if first.exists() and second.exists():
+            return os.path.samefile(first, second)
+    except OSError:
+        pass
+    return os.path.normcase(os.path.realpath(first)) == os.path.normcase(os.path.realpath(second))
 
 class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
                        ClassifyMixin, TranslateCallMixin):
@@ -62,6 +73,12 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         """Translate DWG or DXF document"""
         input_file = Path(input_path)
         output_file = Path(output_path)
+        if _same_file(input_file, output_file):
+            # The original is never overwritten: a translation that goes wrong must not cost it.
+            raise ValueError(
+                f"The output path is the input drawing itself ({input_file}). Choose another "
+                f"output name: CADlingua does not overwrite the original."
+            )
 
         # Load the domain pack before any label: an error raised later, inside the per-label
         # handlers, would be logged and swallowed.
@@ -83,7 +100,8 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
 
     def _translate_dxf(self, input_file, output_file):
         """Translate DXF file (core translation logic)"""
-        # Load DXF document
+        # Load DXF document. Its hash is taken now, before anything is written.
+        input_sha256 = sha256_of(input_file)
         doc = ezdxf.readfile(str(input_file))
         self.translated_count = 0
         self.skipped_count = 0
@@ -121,6 +139,7 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
                 records=records, inventory=inventory, input_path=input_file, output_path=output_file,
                 target_lang=cfg.get("target_lang"), demo=bool(cfg.get("demo")),
                 engine_version=ENGINE_VERSION, validation=None, delivered=False, delivery="aborted",
+                input_sha256=input_sha256,
             )
             raise RuntimeError(
                 f"Translation failed for all {outage} translatable entities "
@@ -151,6 +170,7 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             records=records, inventory=inventory, input_path=input_file, output_path=output_file,
             target_lang=cfg.get("target_lang"), demo=bool(cfg.get("demo")),
             engine_version=ENGINE_VERSION, validation=validation, delivered=delivered,
+            input_sha256=input_sha256,
         )
         if not delivered:
             self.manifest["rejected_output"] = str(rejected_copy)

@@ -4,6 +4,9 @@
   - When the translator fails for every label, nothing is written under the requested name and
     the manifest says `aborted`. It used to leave the untranslated drawing there, next to a
     manifest that said `delivered`.
+  - The original is never overwritten: an output path that is the input drawing is refused before
+    anything is read or written, however the path is spelled. The input hash in the manifest is
+    the one taken before the run.
 
 Runs the real engine with stand-in translators (no key, no network).
 
@@ -11,7 +14,10 @@ Run:  python engine/tests/test_delivery.py
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -75,9 +81,47 @@ def test_total_translator_failure_delivers_nothing():
           "ignore_translation_failures the unchanged drawing ships as delivered with 2 failed")
 
 
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_the_original_is_never_overwritten():
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "plan.dxf"
+        drawing(src)
+        before = _sha(src)
+        spellings = [src, Path(tmp) / "sub" / ".." / "plan.dxf", Path(str(src).upper()) if os.name == "nt" else src]
+        (Path(tmp) / "sub").mkdir()
+        for out in spellings:
+            try:
+                translate(src, out)
+                raise AssertionError(f"output == input was accepted ({out})")
+            except ValueError as exc:
+                assert "does not overwrite the original" in str(exc), str(exc)
+            assert _sha(src) == before, f"the original changed ({out})"
+        assert sorted(p.name for p in Path(tmp).iterdir()) == ["plan.dxf", "sub"], list(Path(tmp).iterdir())
+
+        # the same through the command line: one ERROR line, exit code 1, original intact
+        env = {k: v for k, v in os.environ.items() if k != "DEEPL_API_KEY"}
+        env.update(ENGINE_DEMO="1", PYTHONIOENCODING="utf-8")
+        r = subprocess.run([sys.executable, "-m", "cadlingua.cli", str(src), "--target", "DE", "-o", str(src)],
+                           cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+        assert r.returncode == 1 and "ERROR: The output path is the input drawing itself" in r.stderr, (r.returncode, r.stderr[-300:])
+        assert r.stdout.strip() == "" and _sha(src) == before
+
+        # a normal run: the manifest carries the hash the input had before the run
+        out = Path(tmp) / "plan_DE.dxf"
+        summary = translate(src, out)
+        manifest = json.loads(Path(summary["manifest"]).read_text(encoding="utf-8"))
+        assert manifest["input"]["sha256"] == before == _sha(src), manifest["input"]
+        assert manifest["output"]["sha256"] == _sha(out) != before
+    print("  [PASS] output path == input drawing (3 spellings, engine and CLI): refused, original intact; "
+          "the manifest's input hash is the one from before the run")
+
+
 if __name__ == "__main__":
     import traceback
-    tests = [test_total_translator_failure_delivers_nothing]
+    tests = [test_total_translator_failure_delivers_nothing, test_the_original_is_never_overwritten]
     failed = 0
     for fn in tests:
         try:
