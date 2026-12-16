@@ -10,7 +10,9 @@ All notable changes to this project are documented here. The format follows
 - The web app refuses a write request that comes from another web origin (`Origin` of another site) or whose `Host`
   is not `localhost`, `127.0.0.1` or `::1`, with 403; list other names in `ALLOWED_HOSTS` (CORS origins are also
   accepted). Before, any page open in the user's browser could post a drawing and spend the user's DeepL quota.
-- `target_lang` must be a language code such as `DE` or `EN-GB`, else 400. A line break in it used to crash the
+- `target_lang` must be a language code such as `DE` or `EN-GB`, else 400; `EN` and `PT` without a region get 400
+  with the codes to use (`EN-GB` or `EN-US`, `PT-PT` or `PT-BR`), and a `TARGET_LANG` like that stops the start. Before, they
+  ended in a generic 500. A line break in it used to crash the
   response and leave the drawing in the system temp folder, and `../` ended up in the download name and the ZIP.
 - The manifest the API returns (`?manifest=zip`) no longer holds the server's temporary paths; it names the uploaded
   file and the download. The request's temporary folder is removed on every path, also when writing the upload fails.

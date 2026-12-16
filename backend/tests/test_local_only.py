@@ -55,8 +55,23 @@ def test_target_lang_has_the_shape_of_a_language_code():
     assert r.status_code == 200 and r.headers["x-target-lang"] == "DE", r.headers
     r = c.post("/api/translate", files=FILES, data={"target_lang": "en-gb"})
     assert r.headers["x-target-lang"] == "EN-GB"
+    for bare, hint in (("EN", "EN-GB or EN-US"), ("pt", "PT-PT or PT-BR")):
+        r = c.post("/api/translate", files=FILES, data={"target_lang": bare})
+        assert r.status_code == 400 and f"use {hint}" in r.json()["error"], (bare, r.status_code, r.text[:120])
+    for ok in ("EN-US", "PT-BR", "ZH-HANS"):
+        assert c.post("/api/translate", files=FILES, data={"target_lang": ok}).status_code == 200, ok
     r = c.post("/api/translate", files=FILES)          # none: the configured default
     assert r.status_code == 200 and r.headers["x-target-lang"] == "DE"
+
+
+def test_a_default_target_without_region_stops_the_start():
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if k not in ("DEEPL_API_KEY", "TARGET_LANG")}
+    env.update(ENGINE_DEMO="1", PYTHONIOENCODING="utf-8")
+    for bad, hint in (("EN", "EN-GB or EN-US"), ("de;x", "language code")):
+        r = subprocess.run([sys.executable, "-c", "import app.main"], cwd=ROOT, env=dict(env, TARGET_LANG=bad),
+                           capture_output=True, text=True, timeout=120)
+        assert r.returncode != 0 and "TARGET_LANG" in r.stderr and hint in r.stderr, (bad, r.stderr[-300:])
 
 
 def test_a_page_from_another_origin_cannot_translate():
@@ -134,7 +149,8 @@ def test_docs_never_publish_the_port_on_every_interface():
 
 if __name__ == "__main__":
     import traceback
-    tests = [test_target_lang_has_the_shape_of_a_language_code, test_a_page_from_another_origin_cannot_translate,
+    tests = [test_target_lang_has_the_shape_of_a_language_code, test_a_default_target_without_region_stops_the_start,
+             test_a_page_from_another_origin_cannot_translate,
              test_listed_hosts_and_cors_origins_are_allowed, test_manifest_in_the_response_has_no_server_path,
              test_temporary_folder_is_removed_when_the_upload_cannot_be_written,
              test_docs_never_publish_the_port_on_every_interface]

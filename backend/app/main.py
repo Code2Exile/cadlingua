@@ -43,6 +43,9 @@ except ImportError as _exc:                             # not installed: say wha
         "From the repository run: pip install \".[web]\"") from _exc
 
 settings = Settings.from_env()
+_target_problem = security.target_lang_error(settings.target_lang)
+if _target_problem:        # the default target must work too: refuse to start rather than fail at the first drawing
+    raise RuntimeError(f"TARGET_LANG={settings.target_lang!r}: {_target_problem}")
 
 
 # --------------------------------------------------------------------------- logging
@@ -267,9 +270,10 @@ async def translate(
         raise HTTPException(415, "Only .dxf files are accepted.")
 
     if target_lang.strip():
+        problem = security.target_lang_error(target_lang)
+        if problem:
+            raise HTTPException(400, problem)
         effective_target = security.clean_target_lang(target_lang)
-        if effective_target is None:
-            raise HTTPException(400, "target_lang must be a language code such as DE, FR or EN-GB.")
     else:
         effective_target = settings.target_lang
 

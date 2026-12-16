@@ -42,6 +42,20 @@ _RX_TARGET_LANG = re.compile(r"^[A-Z]{2}(-[A-Z]{2,4})?$")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
+# DeepL takes these two only with a region as a target; the bare code is an error at the first call.
+REGION_REQUIRED = {"EN": "EN-GB or EN-US", "PT": "PT-PT or PT-BR"}
+
+
+def target_lang_error(value: str) -> str | None:
+    """None if `value` is a usable target language; else the message to show (the 400 body, the start-up error)."""
+    code = clean_target_lang(value)
+    if code is None:
+        return "target_lang must be a language code such as DE, FR or EN-GB."
+    if code in REGION_REQUIRED:
+        return f"{code} needs a region as a target language: use {REGION_REQUIRED[code]}."
+    return None
+
+
 def clean_target_lang(value: str) -> str | None:
     """The upper-cased language code if it has the shape of a DeepL target, else None."""
     code = (value or "").strip().upper()
