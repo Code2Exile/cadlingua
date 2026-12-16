@@ -246,7 +246,9 @@ def validate(before, before_texts: dict, after, after_texts: dict, records: list
         for key in saved_texts.keys() - after_texts.keys():
             report.add("saved_file_matches", f"label only in the saved file: {saved_texts[key]!r}", key)
         for key in after_texts.keys() & saved_texts.keys():
-            if after_texts[key] != saved_texts[key]:
+            # A DXF older than R2007 has a code page: ezdxf writes a character outside it as
+            # backslash-U+XXXX and reads it back that way. It is the same text.
+            if _decode_code_points(after_texts[key]) != _decode_code_points(saved_texts[key]):
                 report.add("saved_file_matches",
                            f"the saved file has {saved_texts[key]!r}, expected {after_texts[key]!r}", key)
         if saved.entity_count != after.entity_count:
@@ -255,6 +257,16 @@ def validate(before, before_texts: dict, after, after_texts: dict, records: list
         if saved.block_names != after.block_names:
             report.add("saved_file_matches", "the saved file has a different set of blocks")
     return report.to_json(ran)
+
+
+_CODE_POINT_RX = re.compile(r"\\U\+([0-9A-Fa-f]{4})")
+
+
+def _decode_code_points(text: str | None) -> str | None:
+    """Text with every backslash-U+XXXX written as the character it stands for."""
+    if not text or "\\U+" not in text:
+        return text
+    return _CODE_POINT_RX.sub(lambda match: chr(int(match.group(1), 16)), text)
 
 
 def _undeclared_adjustment(before: tuple, after: tuple, declared: dict | None) -> str | None:

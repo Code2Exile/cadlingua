@@ -30,7 +30,8 @@ sys.path.insert(0, str(ROOT))
 from cadlingua.demo import DemoResult, DemoTranslator  # noqa: E402
 from cadlingua.inventory import Inventory  # noqa: E402
 from cadlingua.manifest import LabelRecord  # noqa: E402
-from cadlingua.postconditions import CHECKS, DeliveryRejected, protected_tokens, validate  # noqa: E402
+from cadlingua.postconditions import (CHECKS, DeliveryRejected, _decode_code_points,  # noqa: E402
+                                      protected_tokens, validate)
 from test_inventory import CORPUS, build_everything, make_engine  # noqa: E402
 
 
@@ -274,9 +275,43 @@ def test_protected_tokens():
     print("  [PASS] protected tokens: numbers, codes, units, tolerances and <> as a multiset")
 
 
+class _Polish(DemoTranslator):
+    """Answers with characters that a DXF older than R2007 (code page 1252) cannot hold."""
+
+    TEXT = "Zbiornik dźwigni łącznik"
+
+    def translate_text(self, text, target_lang="PL", **kwargs):
+        return DemoResult(self.TEXT)
+
+
+def test_characters_outside_the_code_page_are_not_a_mismatch():
+    """In a DXF older than R2007 ezdxf writes such a character as backslash-U+XXXX and reads it
+    back that way. The saved-file check compared it literally and rejected a correct drawing."""
+    for version in ("R2000", "R2004", "R2007", "R2018"):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "i.dxf", Path(tmp) / "o.dxf"
+            doc = ezdxf.new(version, setup=True)
+            doc.modelspace().add_text("DEPOSITO DE PALANCA")
+            doc.saveas(str(src))
+            engine = make_engine(translator=_Polish())
+            engine.translate_document(src, out)             # used to raise DeliveryRejected on R2000/R2004
+            assert engine.manifest["validation"]["status"] == "passed", (version, engine.manifest["validation"])
+            assert engine.manifest["labels"][0]["final"] == _Polish.TEXT
+            raw = out.read_bytes()
+            saved = ezdxf.readfile(str(out)).modelspace().query("TEXT").first.dxf.text
+            if version in ("R2000", "R2004"):
+                assert b"U+017A" in raw.upper() and "U+" in saved, version     # written as code points
+            else:
+                assert saved == _Polish.TEXT, (version, saved)
+            assert _decode_code_points(saved) == _Polish.TEXT, (version, saved)
+    print("  [PASS] Polish answer on R2000, R2004, R2007 and R2018: delivered; on the old versions the file "
+          "holds the characters as code points and the check reads them as the same text")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_clean_runs_pass_every_check, test_a_bad_answer_costs_one_label_not_the_drawing,
+             test_characters_outside_the_code_page_are_not_a_mismatch,
              test_validator_jumps_when_a_dimension_is_touched, test_validator_jumps_when_geometry_moves,
              test_validator_jumps_when_the_saved_file_differs, test_each_check_catches_its_own_violation,
              test_protected_tokens]
