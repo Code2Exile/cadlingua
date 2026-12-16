@@ -17,6 +17,16 @@ What works today and what is deliberately left open.
 |---|---|---|
 | Reviewer | Enabling the LLM second-opinion reviewer (needs an Anthropic key; model via `CADLINGUA_REVIEW_MODEL`) | `trust/adjudicator.py` |
 
+## Planned (no date promised)
+
+- Validate the final re-read DWG, not only the DXF the engine wrote before converting it back.
+- `--require-complete`: refuse to deliver a drawing whose `coverage` is not `complete`, for the CLI and the web app.
+- Test coverage measured with `pytest-cov`, with a minimum enforced in CI.
+- A timeout per translation process (the engine would run in a process that can be killed), instead of none.
+- A `cadlingua-web` entry point to start the web app without calling `uvicorn` by hand.
+- A linguistic benchmark: translations judged against a reference, with a real DeepL key.
+- Visual QA: render the original and the translated drawing and compare them.
+
 ## Known limitations
 
 - **DXF only** in the web API. The CLI opens DWG only through the ODA File Converter, which the user installs (not included or redistributed; non-commercial use unless you are an ODA member). The DWG round trip was tried with ODA File Converter 27.11 on Windows x64 in demo mode (no DeepL); other versions and systems are untried, and the automated tests use a stand-in script.

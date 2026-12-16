@@ -139,8 +139,10 @@ nothing was translated** (`public_corpus/demo_piece_es.dxf`, six labels):
 | `unsupported` | Real text the engine cannot write: an AutoCAD table or dimension block, a proxy entity, a multiline attribute, an entity type it does not know. |
 | `failed` | The translator raised an error, or its answer was empty, kept a protection tag or changed a number, code, unit or tolerance. The label stays as it was. |
 
-**A verdict instead of a ratio.** `coverage` is `complete` only when every label is translated or
-preserved on purpose; otherwise `needs_review`, `incomplete` (something failed or is unsupported),
+**A verdict instead of a ratio.** `coverage` is `complete` only when every label has a state and that state
+is `translated`, or `preserved` by a rule the manifest names. It says nothing about how good the translation is, how the
+drawing looks, or what AutoCAD will do with the written text: a `complete` drawing still needs an engineer's review.
+Otherwise `needs_review`, `incomplete` (something failed or is unsupported),
 `unknown` (an entity whose text cannot be read) or `no_labels`. The CLI exits 0 when the drawing is
 delivered and prints `WARNING: not every label was translated: …` on stderr when it is not `complete`.
 
