@@ -102,6 +102,21 @@ START_TS = time.time()
 
 
 # --------------------------------------------------------------------------- middleware
+def _apply_security_headers(response, rid: str) -> None:
+    """Set the request id and the browser security headers on EVERY response, errors included."""
+    response.headers["X-Request-ID"] = rid
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    # CSP + HSTS for public exposure.
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+        "script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+    response.headers.setdefault(
+        "Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+
+
 class RequestContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable[[Request], Awaitable]):
         # only trust an incoming X-Request-ID if it's well-formed,
@@ -114,20 +129,12 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         except Exception:
             logger.exception("unhandled-exception",
                              extra={"request_id": rid, "route": request.url.path})
-            return JSONResponse({"error": "internal server error", "request_id": rid},
-                                status_code=500, headers={"X-Request-ID": rid})
+            error = JSONResponse({"error": "internal server error", "request_id": rid},
+                                 status_code=500)
+            _apply_security_headers(error, rid)
+            return error
         dur_ms = int((time.perf_counter() - t0) * 1000)
-        response.headers["X-Request-ID"] = rid
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("Referrer-Policy", "no-referrer")
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        # CSP + HSTS for public exposure.
-        response.headers.setdefault(
-            "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-            "script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
-        response.headers.setdefault(
-            "Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+        _apply_security_headers(response, rid)
         logger.info("request", extra={"request_id": rid, "route": request.url.path,
                                        "status_code": response.status_code, "duration_ms": dur_ms})
         return response
@@ -276,7 +283,8 @@ async def translate(
         shutil.rmtree(tmpdir, ignore_errors=True)
         logger.exception("translate.engine_crash",
                          extra={"request_id": rid, "upload_filename": file.filename})
-        raise HTTPException(500, f"Engine error: {e}") from e
+        # The cause stays in the server log (with the request id); the client gets no internals.
+        raise HTTPException(500, f"Translation failed. See the server log for request {rid}.") from e
     dur_ms = int((time.perf_counter() - t0) * 1000)
 
     if not out_path.exists():

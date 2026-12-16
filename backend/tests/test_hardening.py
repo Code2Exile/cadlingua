@@ -80,6 +80,38 @@ def test_valid_request_id_passes_through():
     assert r.headers.get("X-Request-ID") == "abc12345-OK"
 
 
+def test_engine_error_hides_internals():
+    m, c = _client()
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("C:/secret/place leaked-detail")
+    saved = m._run_translation
+    m._run_translation = boom
+    try:
+        r = c.post("/api/translate", files={"file": VALID_DXF})
+    finally:
+        m._run_translation = saved
+    assert r.status_code == 500, r.status_code
+    assert "secret" not in r.text and "leaked-detail" not in r.text, r.text
+    assert r.json()["request_id"] in r.json()["error"], r.json()
+    print("  [INFO] engine failure: generic message with the request id, no internals")
+
+
+def test_unhandled_500_carries_security_headers():
+    from fastapi.testclient import TestClient as TC
+    m, _ = _client()
+
+    @m.app.get("/__boom")
+    async def _boom():
+        raise RuntimeError("unhandled detail")
+    r = TC(m.app, raise_server_exceptions=False).get("/__boom")
+    assert r.status_code == 500, r.status_code
+    assert "unhandled detail" not in r.text
+    for h in ("Content-Security-Policy", "Strict-Transport-Security", "X-Content-Type-Options",
+              "X-Frame-Options", "X-Request-ID"):
+        assert r.headers.get(h), f"{h} missing on a 500"
+
+
 if __name__ == "__main__":
     import traceback
     tests = [
@@ -88,6 +120,8 @@ if __name__ == "__main__":
         ("CSP + HSTS present", test_csp_and_hsts_present),
         ("request-id sanitized", test_request_id_sanitized),
         ("valid request-id passes through", test_valid_request_id_passes_through),
+        ("engine error hides internals", test_engine_error_hides_internals),
+        ("unhandled 500 carries security headers", test_unhandled_500_carries_security_headers),
     ]
     passed = failed = 0
     for name, fn in tests:
