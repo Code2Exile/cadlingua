@@ -17,7 +17,7 @@ from ..inventory import (ANON_DIMENSION, ANON_OTHER, ANON_TABLE, ANON_U, DIMENSI
                          MULTILEADER_TYPES, Inventory)
 from ..manifest import (FAILED, NEEDS_REVIEW, PRESERVED, REVIEW_WHEN_KEPT, TRANSLATED,
                         UNSUPPORTED, LabelRecord, build_manifest)
-from ..mtext import count_stacks
+from ..mtext import count_stacks, format_displaced
 from ..postconditions import DeliveryRejected, label_problem, rejection_message, validate
 from ..telemetry import is_safety_text
 from .classify import ClassifyMixin
@@ -268,6 +268,8 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         review = []
         if slot.kind == "mtext" and count_stacks(original):
             review.append("stacked_tolerance_flattened")
+        if slot.kind == "mtext" and format_displaced(original, final):
+            review.append("inline_format_moved")
         if slot.entity_type in DIMENSION_TYPES and slot.has_render_cache:
             review.append("dimension_block_not_regenerated")
         if slot.container_kind == ANON_U:

@@ -85,10 +85,54 @@ def test_underlined_heading_reaches_the_translator_and_keeps_its_format():
     print("  [PASS] underlined heading: sent to the translator, written back inside \\L...\\l, body after it")
 
 
+def test_non_breaking_space_is_read_and_written_back():
+    manifest, translator, saved = run(["Tubo\\~de\\~acero inoxidable"])
+    assert translator.sent == ["Tubo\u00a0de\u00a0acero inoxidable"], translator.sent
+    label = manifest["labels"][0]
+    # it used to come out as a literal backslash-tilde drawn in the label: "Tubo\\\\~de\\\\~acero"
+    assert label["final"] == "[DE] Tubo\\~de\\~acero inoxidable" == saved[0], (label["final"], saved)
+    assert (label["state"], label["reason"]) == ("translated", "translated"), label
+    print("  [PASS] \\~ reaches the translator as a non-breaking space and is written back as \\~")
+
+
+class _PlainSpaces(Recorder):
+    """A translator that turns non-breaking spaces into plain ones and joins paragraphs."""
+
+    def translate_text(self, text, target_lang="DE", **kwargs):
+        result = super().translate_text(text, target_lang=target_lang, **kwargs)
+        result.text = f"[{target_lang}] " + text.replace("\u00a0", " ").replace("\n", " ")
+        return result
+
+
+def test_format_that_moved_or_was_lost_is_to_review_not_translated():
+    moved = ["Tubo {\\C1;rojo} de acero",              # colour around one word
+             "Texto \\H1.5x;alto y normal",            # height from the middle on
+             "Columna uno\\NColumna dos"]              # column break between two pieces
+    kept = ["{\\fArial|b1;TUBO DE ACERO}",             # format around the whole label
+            "\\H2.5x;TITULO DEL PLANO\\P\\H1.5x;Texto del plano",   # one format per paragraph
+            HEADING]
+    manifest, _, saved = run(moved + kept)
+    states = [(label["state"], label["reason"]) for label in manifest["labels"]]
+    assert states[:3] == [("needs_review", "inline_format_moved")] * 3, states[:3]
+    assert states[3:] == [("translated", "translated")] * 3, states[3:]
+    assert saved[0] == "[DE] Tubo rojo de acero{\\C1;}", saved[0]     # what is written: colour stranded
+    assert manifest["coverage"] == "needs_review", manifest["coverage"]
+
+    manifest, _, saved = run(["Tubo\\~de\\~acero inoxidable", "Linea uno\\PLinea dos\\PLinea tres"],
+                             translator=_PlainSpaces())
+    states = [(label["state"], label["reason"]) for label in manifest["labels"]]
+    assert states == [("needs_review", "inline_format_moved")] * 2, states
+    assert saved == ["[DE] Tubo de acero inoxidable", "[DE] Linea uno Linea dos Linea tres"], saved
+    print("  [PASS] a code between two pieces of text, a lost non-breaking space or a lost paragraph "
+          "break: needs_review / inline_format_moved; format around a whole label or paragraph: translated")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_two_character_codes_do_not_swallow_text,
-             test_underlined_heading_reaches_the_translator_and_keeps_its_format]
+             test_underlined_heading_reaches_the_translator_and_keeps_its_format,
+             test_non_breaking_space_is_read_and_written_back,
+             test_format_that_moved_or_was_lost_is_to_review_not_translated]
     failed = 0
     for fn in tests:
         try:

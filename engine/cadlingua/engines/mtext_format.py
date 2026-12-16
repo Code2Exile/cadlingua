@@ -1,7 +1,7 @@
 """Writing a translation back into MTEXT content without losing its inline format codes."""
 import re
 
-from ..mtext import tokenize_mtext
+from ..mtext import NBSP, tokenize_mtext
 
 
 class MTextFormatMixin:
@@ -112,4 +112,5 @@ class MTextFormatMixin:
             .replace("\r\n", "\n")
             .replace("\r", "\n")
             .replace("\n", r"\P")
+            .replace(NBSP, r"\~")      # a non-breaking space goes back as its MTEXT code
         )
