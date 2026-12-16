@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -99,6 +100,21 @@ def save_json(path: Path, data: Any) -> None:
     tmp_path.replace(path)
 
 
+_TARGET_LANG_RX = re.compile(r"^[A-Z]{2}(-[A-Z]{2,4})?$")
+# DeepL takes these two only with a region as a target; the bare code is an error at the first call.
+REGION_REQUIRED = {"EN": "EN-GB or EN-US", "PT": "PT-PT or PT-BR"}
+
+
+def target_lang_error(value: str | None) -> str | None:
+    """Why `value` cannot be a target language, in the words the web app uses, or None."""
+    code = (value or "").strip().upper()
+    if not _TARGET_LANG_RX.match(code):
+        return "target_lang must be a language code such as DE, FR or EN-GB."
+    if code in REGION_REQUIRED:
+        return f"{code} needs a region as a target language: use {REGION_REQUIRED[code]}."
+    return None
+
+
 class ConfigError(RuntimeError):
     """A config file that was asked for (`--config` or CADLINGUA_CONFIG) and cannot be used."""
 
@@ -192,6 +208,9 @@ def prepare_config(
 
     if target_lang:
         config["target_lang"] = target_lang.upper()
+    problem = target_lang_error(config.get("target_lang"))
+    if problem:         # before any drawing is read or any label is sent
+        raise ConfigError(problem)
 
     if use_glossaries is not None:
         config["use_glossaries"] = use_glossaries

@@ -137,9 +137,28 @@ def test_failed_label_is_announced():
     print("  [PASS] a translator that adds a number: 2 labels failed, drawing delivered, WARNING on stderr")
 
 
+def test_a_target_deepl_would_refuse_stops_before_any_work():
+    """`--target EN` (DeepL wants EN-GB or EN-US) used to start, send every label and fail with
+    DeepL's error. It stops at once, with the words the web app uses."""
+    cases = {"EN": "EN needs a region as a target language: use EN-GB or EN-US.",
+             "pt": "PT needs a region as a target language: use PT-PT or PT-BR.",
+             "german": "target_lang must be a language code such as DE, FR or EN-GB."}
+    with tempfile.TemporaryDirectory() as tmp:
+        for target, message in cases.items():
+            out = Path(tmp) / f"out_{target}.dxf"
+            r = _cli(str(PIECE), "--target", target, "-o", str(out))
+            assert r.returncode == 1 and r.stdout.strip() == "", (target, r.returncode, r.stdout[:200])
+            assert f"ERROR: {message}" in r.stderr, (target, r.stderr[-300:])
+        assert list(Path(tmp).iterdir()) == [], "something was written for a refused target"
+        ok = _cli(str(PIECE), "--target", "en-gb", "-o", str(Path(tmp) / "out.dxf"))
+        assert ok.returncode == 0 and json.loads(ok.stdout)["target_lang"] == "EN-GB", ok.stderr[-300:]
+    print("  [PASS] --target EN, pt, german: one ERROR line, exit 1, nothing written; en-gb works")
+
+
 if __name__ == "__main__":
     import traceback
-    tests = [test_manifest_is_written_next_to_the_output_by_default,
+    tests = [test_a_target_deepl_would_refuse_stops_before_any_work,
+             test_manifest_is_written_next_to_the_output_by_default,
              test_manifest_option_and_clean_run_without_warning,
              test_rejected_delivery_exits_3_and_writes_no_output, test_failed_label_is_announced]
     failed = 0
