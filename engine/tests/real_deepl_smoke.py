@@ -4,7 +4,9 @@ Runs ONLY if DEEPL_API_KEY env or default_config has a key. Otherwise prints
 SKIP and exits 0.
 
 Validates: HTTP path to DeepL works, glossary ID resolution works, output DXF
-is written + re-readable, ≥30 translations occur on CBB-0674. Cost ~$0.01.
+is written + re-readable, and the 4 labels of demo_piece.dxf that the engine sends to DeepL (11 labels in
+all; the count is the one demo mode measures, since the classification does not depend on the translator)
+are translated with none failed. Cost well under $0.01.
 """
 from __future__ import annotations
 
@@ -17,6 +19,7 @@ from pathlib import Path
 import ezdxf
 
 ROOT = Path(__file__).resolve().parents[1]
+EXPECTED_TRANSLATED = 4
 sys.path.insert(0, str(ROOT))
 
 from cadlingua.runtime import (  # noqa: E402
@@ -45,7 +48,7 @@ def main() -> int:
     if not api_key:
         print("SKIP real_deepl_smoke: no DEEPL_API_KEY env nor default_config key.")
         return 0
-    print(f"Real DeepL smoke: key={api_key[:8]}...{api_key[-4:]}")
+    print("Real DeepL smoke: key found (not printed)")
     src = ROOT / "demo_corpus" / "demo_piece.dxf"
     if not src.exists():
         print(f"SKIP: corpus DXF not found at {src}")
@@ -69,8 +72,10 @@ def main() -> int:
     if not summary["ok"]:
         print("FAIL: engine reported not-ok")
         return 1
-    if summary["translated_count"] < 30:
-        print(f"FAIL: expected >= 30 translations on CBB-0674, got {summary['translated_count']}")
+    # demo_piece.dxf has 11 labels; the engine sends 4 of them (measured in demo mode, which uses the same rules).
+    if summary["translated_count"] < EXPECTED_TRANSLATED or summary["failed_count"] != 0:
+        print(f"FAIL: expected >= {EXPECTED_TRANSLATED} translations and 0 failed on demo_piece.dxf, got "
+              f"{summary['translated_count']} translated, {summary['failed_count']} failed")
         return 1
     # Re-read output to validate
     try:

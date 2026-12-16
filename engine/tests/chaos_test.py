@@ -15,7 +15,7 @@ Cases covered:
 - Backslash spam (\\\\\\\\\\)
 - Lone surrogate-style sequences
 - AutoCAD %%C/%%D escapes mid-text
-- Drawing codes that look like dates (2024-12-25-CBB)
+- Drawing codes that look like dates (2024-12-25-XYZ)
 - Single-char texts (X, +, °)
 - Numbers only (1500)
 - Already-German text (WARMWASSERTANK) — should still pass through
@@ -70,7 +70,7 @@ CASES = [
     ("elev_abbrev", "ELEV. PUERTA"),
     ("proper_noun", "ACME WIDGETS INC"),
     ("abbrev_with_number", "ABR. PUERTA Nº1"),
-    ("date_lookalike", "2024-12-25-CBB"),
+    ("date_lookalike", "2024-12-25-XYZ"),
     ("number_with_units_compound", "150 m3/h y 35 kg/s"),
     ("only_punctuation", ".,;:!?¿¡"),
     ("pump_loaded", "PUMP 4,5 MW"),
