@@ -26,7 +26,7 @@ def _client():
     import app.main as m
     importlib.reload(m)
     from fastapi.testclient import TestClient
-    return TestClient(m.app)
+    return TestClient(m.app, base_url="http://127.0.0.1")
 
 
 def _post(client, path: Path):

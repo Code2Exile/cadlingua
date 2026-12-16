@@ -31,7 +31,7 @@ def _client(**env):
         os.environ[k] = str(v)
     import app.main as m
     importlib.reload(m)
-    return m, TestClient(m.app)
+    return m, TestClient(m.app, base_url="http://127.0.0.1")
 
 
 def test_magic_bytes_rejects_junk_before_engine():

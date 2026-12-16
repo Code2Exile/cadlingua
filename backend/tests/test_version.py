@@ -21,7 +21,7 @@ def test_one_version_everywhere():
     importlib.reload(m)
     from cadlingua import __version__
     from fastapi.testclient import TestClient
-    assert TestClient(m.app).get("/api/version").json()["version"] == __version__
+    assert TestClient(m.app, base_url="http://127.0.0.1").get("/api/version").json()["version"] == __version__
     released = re.findall(r"^## \[(\d+\.\d+\.\d+)\]", (REPO / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
     assert released and released[0] == __version__, (released, __version__)
     old = "4.7" + ".5"                        # the pre-release number of the old GUI and package

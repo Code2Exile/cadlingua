@@ -194,6 +194,36 @@ def report_headers(counters: dict) -> dict[str, str]:
     return headers
 
 
+def public_manifest(manifest: dict | None, *, upload_name: str, download_name: str, server_dir) -> dict | None:
+    """The manifest as the API returns it: no path of the server.
+
+    The engine records the files it read and wrote (a temporary folder with the user's system name in it).
+    The API replaces them with the names the client knows, and removes the folder from any other text."""
+    if manifest is None:
+        return None
+    import copy
+    clean = copy.deepcopy(manifest)
+    if isinstance(clean.get("input"), dict):
+        clean["input"]["path"] = Path(upload_name).name or "input.dxf"
+    if isinstance(clean.get("output"), dict):
+        clean["output"]["path"] = Path(download_name).name
+    folder = str(server_dir)
+    spellings = {folder, folder.replace("\\", "/"), folder.replace("/", "\\")}
+
+    def scrub(value):
+        if isinstance(value, str):
+            for spelling in spellings:
+                value = value.replace(spelling, "")
+            return value
+        if isinstance(value, list):
+            return [scrub(item) for item in value]
+        if isinstance(value, dict):
+            return {key: scrub(item) for key, item in value.items()}
+        return value
+
+    return scrub(clean)
+
+
 def manifest_bundle(out_path: Path, manifest: dict | None, stem: str) -> Path:
     """ZIP with the translated drawing and its manifest, for `POST /api/translate?manifest=zip`."""
     import json

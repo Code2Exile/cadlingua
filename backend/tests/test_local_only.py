@@ -1,0 +1,139 @@
+"""The web app answers only this machine, validates the target language and leaks no server path.
+
+No login exists, so the guards are: Origin and Host of a write request must be this machine (or listed),
+`target_lang` has the shape of a DeepL code, the manifest in the API response carries no path of the server,
+and the temporary folder of a request is removed on every path.
+
+Runs under pytest or directly. No network.
+"""
+from __future__ import annotations
+
+import importlib
+import io
+import json
+import os
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+sys.path.insert(0, str(ROOT))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+DXF = (REPO / "public_corpus" / "demo_piece_es.dxf").read_bytes()
+FILES = {"file": ("plano.dxf", DXF, "application/dxf")}
+
+
+def _client(**env):
+    for key in ("ALLOWED_HOSTS", "CORS_ORIGINS"):
+        os.environ.pop(key, None)
+    os.environ.update(ENGINE_DEMO="1")
+    os.environ.pop("ENGINE_MOCK", None)
+    for k, v in env.items():
+        os.environ[k] = str(v)
+    import app.main as m
+    importlib.reload(m)
+    return m, TestClient(m.app, base_url="http://127.0.0.1", raise_server_exceptions=False)
+
+
+def _leftovers() -> set[str]:
+    return {p.name for p in Path(tempfile.gettempdir()).glob("cadlingua_*")}
+
+
+def test_target_lang_has_the_shape_of_a_language_code():
+    m, c = _client()
+    before = _leftovers()
+    for bad in ("DE\nX-Injected: 1", "../../../x", "DEUTSCH", "D", "DE-", "1E", "EN_GB", "DE;rm"):
+        r = c.post("/api/translate", files=FILES, data={"target_lang": bad})
+        assert r.status_code == 400 and "language code" in r.text, (bad, r.status_code, r.text[:120])
+        assert "x-injected" not in r.headers
+    assert _leftovers() == before, "a refused request left a temporary folder"
+    r = c.post("/api/translate", files=FILES, data={"target_lang": " de "})
+    assert r.status_code == 200 and r.headers["x-target-lang"] == "DE", r.headers
+    r = c.post("/api/translate", files=FILES, data={"target_lang": "en-gb"})
+    assert r.headers["x-target-lang"] == "EN-GB"
+    r = c.post("/api/translate", files=FILES)          # none: the configured default
+    assert r.status_code == 200 and r.headers["x-target-lang"] == "DE"
+
+
+def test_a_page_from_another_origin_cannot_translate():
+    m, c = _client()
+    cross = {"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}
+    r = c.post("/api/translate", files=FILES, headers=cross)
+    assert r.status_code == 403 and "another web origin" in r.text and "x-labels-total" not in r.headers
+    assert r.headers["x-content-type-options"] == "nosniff", "the refusal carries the security headers too"
+    assert c.post("/api/translate", files=FILES, headers={"Origin": "null"}).status_code == 403
+    assert c.post("/api/translate", files=FILES, headers={"Origin": "http://127.0.0.1.evil.example"}).status_code == 403
+    # DNS rebinding: another name pointing at this machine sends its own name as Host
+    assert c.post("/api/translate", files=FILES, headers={"Host": "evil.example"}).status_code == 403
+    # this machine, with or without Origin (curl and scripts send none), is let through
+    for headers in ({}, {"Origin": "http://localhost:8000"}, {"Origin": "http://127.0.0.1:8000"},
+                    {"Origin": "http://[::1]:8000"}, {"Host": "localhost:8000"}):
+        r = c.post("/api/translate", files=FILES, headers=headers)
+        assert r.status_code == 200, (headers, r.status_code, r.text[:100])
+    # reading stays open: only writes are guarded
+    assert c.get("/api/health", headers={"Host": "evil.example"}).status_code == 200
+
+
+def test_listed_hosts_and_cors_origins_are_allowed():
+    m, c = _client(ALLOWED_HOSTS="drawings.example, 192.168.1.5")
+    assert c.post("/api/translate", files=FILES, headers={"Host": "drawings.example:8000"}).status_code == 200
+    assert c.post("/api/translate", files=FILES, headers={"Host": "192.168.1.5:8000",
+                                                         "Origin": "http://192.168.1.5:8000"}).status_code == 200
+    assert c.post("/api/translate", files=FILES, headers={"Host": "other.example"}).status_code == 403
+    m, c = _client(CORS_ORIGINS="https://panel.example")
+    assert c.post("/api/translate", files=FILES, headers={"Origin": "https://panel.example"}).status_code == 200
+    assert c.post("/api/translate", files=FILES, headers={"Origin": "https://evil.example"}).status_code == 403
+
+
+def test_manifest_in_the_response_has_no_server_path():
+    m, c = _client()
+    r = c.post("/api/translate?manifest=zip", files=FILES)
+    assert r.status_code == 200
+    archive = zipfile.ZipFile(io.BytesIO(r.content))
+    assert archive.namelist() == ["plano_DE.dxf", "plano_DE.dxf.manifest.json"]
+    text = archive.read("plano_DE.dxf.manifest.json").decode("utf-8")
+    manifest = json.loads(text)
+    assert manifest["input"]["path"] == "plano.dxf" and manifest["output"]["path"] == "plano_DE.dxf"
+    assert manifest["input"]["sha256"] and manifest["output"]["sha256"]
+    tmp = tempfile.gettempdir()
+    for needle in ("cadlingua_", tmp, tmp.replace("\\", "/"), tmp.replace("\\", "\\\\"), "Users", "AppData"):
+        assert needle not in text, f"the manifest still holds {needle!r}"
+
+
+def test_temporary_folder_is_removed_when_the_upload_cannot_be_written():
+    m, c = _client()
+    before = _leftovers()
+
+    async def disk_full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    real = m._write_head_then_stream
+    m._write_head_then_stream = disk_full
+    try:
+        r = c.post("/api/translate", files=FILES)
+    finally:
+        m._write_head_then_stream = real
+    assert r.status_code == 500 and "space" not in r.text, r.text[:120]
+    assert _leftovers() == before, "the temporary folder of a failed request was left behind"
+
+
+if __name__ == "__main__":
+    import traceback
+    tests = [test_target_lang_has_the_shape_of_a_language_code, test_a_page_from_another_origin_cannot_translate,
+             test_listed_hosts_and_cors_origins_are_allowed, test_manifest_in_the_response_has_no_server_path,
+             test_temporary_folder_is_removed_when_the_upload_cannot_be_written]
+    failed = 0
+    for fn in tests:
+        try:
+            fn()
+            print(f"  [PASS] {fn.__name__}")
+        except Exception as e:
+            failed += 1
+            print(f"  [FAIL] {fn.__name__}: {e}")
+            traceback.print_exc(limit=3)
+    print(f"\nlocal-only: {len(tests) - failed}/{len(tests)} passed.")
+    sys.exit(1 if failed else 0)

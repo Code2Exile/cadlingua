@@ -23,7 +23,7 @@ def _app():
     import app.main as m
     importlib.reload(m)
     from fastapi.testclient import TestClient
-    return m, TestClient(m.app)
+    return m, TestClient(m.app, base_url="http://127.0.0.1")
 
 
 def test_translate_needs_no_login_and_is_never_capped():

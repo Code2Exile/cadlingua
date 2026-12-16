@@ -3,6 +3,7 @@
 Env vars:
   DEEPL_API_KEY, TARGET_LANG, SOURCE_LANG, GLOSSARY_<SRC>_<TGT> (any pair, e.g. GLOSSARY_ES_DE),
   MAX_UPLOAD_MB, CORS_ORIGINS, ALLOW_UNSAFE_CORS, LOG_LEVEL, DOMAIN_PACK
+  ALLOWED_HOSTS — extra host names the app may be reached by (comma separated); localhost, 127.0.0.1 and ::1 always are
   ENGINE_DEMO  — '1' = real engine + fake translator (valid DXF, labels marked [LANG]), no key needed
   ENGINE_MOCK  — '1' = offline test double (used by the test suite)
 There is one mode: a tool you run yourself, for one trusted user. No login, accounts or quotas.
@@ -44,6 +45,7 @@ class Settings:
     cors_origins: list
     log_level: str
     demo: bool = False
+    allowed_hosts: tuple = ()
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -73,4 +75,5 @@ class Settings:
             cors_origins=cors_origins,
             log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
             demo=os.environ.get("ENGINE_DEMO", "0") == "1",
+            allowed_hosts=tuple(h.strip() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()),
         )

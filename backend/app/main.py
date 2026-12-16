@@ -31,7 +31,7 @@ from app.engine_iface import build_engine, capability_summary
 from app import security
 
 # Report surface of /api/translate: label counts by state and a verdict, from the manifest.
-from app.engine_iface import manifest_bundle, report_headers
+from app.engine_iface import manifest_bundle, public_manifest, report_headers
 
 try:
     from cadlingua import __version__ as APP_VERSION   # the engine package owns the version
@@ -110,6 +110,26 @@ def _apply_security_headers(response, rid: str) -> None:
         "Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 
 
+_SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+
+def _refuse_foreign_write(request: Request) -> str | None:
+    """Why a state-changing request is refused, or None if it may go on.
+
+    There is no login: the only thing between a web page open in the user's browser and the engine (which
+    spends the user's DeepL quota) is that the request must come from this machine. A cross-site form needs no
+    preflight, so the browser's own `Origin` header is checked, and the `Host` header against DNS rebinding."""
+    if request.method in _SAFE_METHODS:
+        return None
+    if not security.host_allowed(request.headers.get("host", ""), settings.allowed_hosts):
+        return ("This host name is not allowed. Reach the app as localhost or 127.0.0.1, "
+                "or list the name in ALLOWED_HOSTS.")
+    if not security.origin_allowed(request.headers.get("origin", ""), settings.allowed_hosts,
+                                   settings.cors_origins):
+        return "Requests from another web origin are refused. List the host in ALLOWED_HOSTS if it is yours."
+    return None
+
+
 class RequestContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable[[Request], Awaitable]):
         # only trust an incoming X-Request-ID if it's well-formed,
@@ -117,6 +137,13 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         rid = security.safe_request_id(request.headers.get("X-Request-ID", "")) or uuid.uuid4().hex
         request.state.request_id = rid
         t0 = time.perf_counter()
+        refusal = _refuse_foreign_write(request)
+        if refusal:
+            logger.info("request-refused", extra={"request_id": rid, "route": request.url.path,
+                                                  "status_code": 403})
+            error = JSONResponse({"error": refusal, "request_id": rid}, status_code=403)
+            _apply_security_headers(error, rid)
+            return error
         try:
             response = await call_next(request)
         except Exception:
@@ -237,6 +264,13 @@ async def translate(
         # DXF only in the web service. DWG needs a separately licensed converter.
         raise HTTPException(415, "Only .dxf files are accepted.")
 
+    if target_lang.strip():
+        effective_target = security.clean_target_lang(target_lang)
+        if effective_target is None:
+            raise HTTPException(400, "target_lang must be a language code such as DE, FR or EN-GB.")
+    else:
+        effective_target = settings.target_lang
+
     max_bytes = settings.max_upload_mb * 1024 * 1024
     # content (magic-bytes) check BEFORE allocating a tempdir / touching
     # the engine — junk .dxf is a free-tier CPU/DeepL abuse vector.
@@ -245,67 +279,71 @@ async def translate(
         raise HTTPException(415, "Not a valid DXF file.")
 
     tmpdir = Path(tempfile.mkdtemp(prefix="cadlingua_"))
-    in_path = tmpdir / "input.dxf"
-    out_path = tmpdir / "output.dxf"
+    handed_over = False     # True once the download response owns the folder and removes it afterwards
     try:
+        in_path = tmpdir / "input.dxf"
+        out_path = tmpdir / "output.dxf"
         received = await _write_head_then_stream(file, in_path, head, max_bytes)
-    except HTTPException:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        raise
-    if received == 0:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        raise HTTPException(400, "Empty file.")
+        if received == 0:
+            raise HTTPException(400, "Empty file.")
 
-    effective_target = target_lang.upper().strip() if target_lang else settings.target_lang
-    t0 = time.perf_counter()
-    # TIMEOUT FOOTGUN (deferred fork, NOT implemented as a fake wait_for):
-    # asyncio.wait_for() here would abort the await but NOT kill the threadpool
-    # thread, which keeps running the engine and would corrupt the next request's
-    # state. HARD enforcement needs a killable subprocess (ProcessPoolExecutor);
-    # the MVP alternative is a watchdog that restarts the process. Decision =
-    # deploy/hardening phase. Until then: no timeout wrapper here (see docs/ROADMAP.md).
-    try:
-        async with _engine_lock:
-            counters = await run_in_threadpool(
-                _run_translation, in_path, out_path, effective_target
-            )
-    except HTTPException:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        raise
-    except Exception as e:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        logger.exception("translate.engine_crash",
-                         extra={"request_id": rid, "upload_filename": file.filename})
-        # The cause stays in the server log (with the request id); the client gets no internals.
-        raise HTTPException(500, f"Translation failed. See the server log for request {rid}.") from e
-    dur_ms = int((time.perf_counter() - t0) * 1000)
+        t0 = time.perf_counter()
+        # TIMEOUT FOOTGUN (deferred fork, NOT implemented as a fake wait_for):
+        # asyncio.wait_for() here would abort the await but NOT kill the threadpool
+        # thread, which keeps running the engine and would corrupt the next request's
+        # state. HARD enforcement needs a killable subprocess (ProcessPoolExecutor);
+        # the MVP alternative is a watchdog that restarts the process. Decision =
+        # deploy/hardening phase. Until then: no timeout wrapper here (see docs/ROADMAP.md).
+        try:
+            async with _engine_lock:
+                counters = await run_in_threadpool(
+                    _run_translation, in_path, out_path, effective_target
+                )
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.exception("translate.engine_crash",
+                             extra={"request_id": rid, "upload_filename": file.filename})
+            # The cause stays in the server log (with the request id); the client gets no internals.
+            raise HTTPException(500, f"Translation failed. See the server log for request {rid}.") from e
+        dur_ms = int((time.perf_counter() - t0) * 1000)
 
-    if not out_path.exists():
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        raise HTTPException(500, "Engine produced no output file.")
+        if not out_path.exists():
+            raise HTTPException(500, "Engine produced no output file.")
 
-    def _cleanup():
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        def _cleanup():
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
-    safe_stem = Path(file.filename or "drawing").stem.replace("/", "_").replace("\\", "_")
-    # Report surface: label counts by state (X-Labels-*), a verdict (X-Coverage) and the result
-    # of the checks run before delivery (X-Validation). No percentage. See report_headers.
-    headers = {
-        **report_headers(counters),
-        "X-Target-Lang": effective_target,
-        "X-Duration-Ms": str(dur_ms),
-    }
-    if getattr(engine, "mock_mode", False):
-        headers["X-Mock-Translation"] = "true"
-    if request.query_params.get("manifest") == "zip":
-        # The drawing plus its per-label manifest (one record per label) in one download.
-        bundle = manifest_bundle(out_path, counters.get("manifest"), f"{safe_stem}_{effective_target}")
-        return FileResponse(str(bundle), filename=f"{safe_stem}_{effective_target}.zip",
-                            media_type="application/zip",
-                            background=BackgroundTask(_cleanup), headers=headers)
-    return FileResponse(str(out_path), filename=f"{safe_stem}_{effective_target}.dxf",
-                        media_type="application/octet-stream",
-                        background=BackgroundTask(_cleanup), headers=headers)
+        safe_stem = Path(file.filename or "drawing").stem.replace("/", "_").replace("\\", "_")
+        download_stem = f"{safe_stem}_{effective_target}"
+        # The manifest goes out without the server's temporary folder (it holds the user's system name).
+        counters["manifest"] = public_manifest(
+            counters.get("manifest"), upload_name=file.filename or "input.dxf",
+            download_name=f"{download_stem}.dxf", server_dir=tmpdir)
+        # Report surface: label counts by state (X-Labels-*), a verdict (X-Coverage) and the result
+        # of the checks run before delivery (X-Validation). No percentage. See report_headers.
+        headers = {
+            **report_headers(counters),
+            "X-Target-Lang": effective_target,
+            "X-Duration-Ms": str(dur_ms),
+        }
+        if getattr(engine, "mock_mode", False):
+            headers["X-Mock-Translation"] = "true"
+        if request.query_params.get("manifest") == "zip":
+            # The drawing plus its per-label manifest (one record per label) in one download.
+            bundle = manifest_bundle(out_path, counters.get("manifest"), download_stem)
+            response = FileResponse(str(bundle), filename=f"{download_stem}.zip",
+                                    media_type="application/zip",
+                                    background=BackgroundTask(_cleanup), headers=headers)
+        else:
+            response = FileResponse(str(out_path), filename=f"{download_stem}.dxf",
+                                    media_type="application/octet-stream",
+                                    background=BackgroundTask(_cleanup), headers=headers)
+        handed_over = True
+        return response
+    finally:
+        if not handed_over:
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------- error shape (+ patch)

@@ -6,6 +6,7 @@ magic-bytes: validate the uploaded file IS a DXF before the engine touches it
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 
 # Binary DXF sentinel (rare but valid).
 _DXF_BINARY_SIG = b"AutoCAD Binary DXF\r\n\x1a\x00"
@@ -34,3 +35,45 @@ def safe_request_id(incoming: str) -> str | None:
     if incoming and _RX_REQUEST_ID.match(incoming):
         return incoming
     return None
+
+
+# A DeepL target such as DE, FR, EN-GB, PT-BR, ZH-HANS. Nothing else gets near a header, a file name or the engine.
+_RX_TARGET_LANG = re.compile(r"^[A-Z]{2}(-[A-Z]{2,4})?$")
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+
+
+def clean_target_lang(value: str) -> str | None:
+    """The upper-cased language code if it has the shape of a DeepL target, else None."""
+    code = (value or "").strip().upper()
+    return code if _RX_TARGET_LANG.match(code) else None
+
+
+def host_of_header(host_header: str) -> str:
+    """The host name of a Host header value: without port, brackets of an IPv6 literal removed, lower case."""
+    value = (host_header or "").strip().lower()
+    if value.startswith("["):
+        return value[1:value.find("]")] if "]" in value else value
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
+def host_allowed(host_header: str, extra=()) -> bool:
+    """True if the Host header names this machine (localhost, 127.0.0.1, ::1) or a host the operator listed.
+
+    Blocks DNS rebinding: a page on another name that resolves to 127.0.0.1 sends its own name as Host."""
+    return host_of_header(host_header) in {*LOCAL_HOSTS, *(h.strip().lower() for h in extra)}
+
+
+def origin_allowed(origin: str, extra_hosts=(), cors_origins=()) -> bool:
+    """True if there is no Origin (curl, scripts), or it is this machine, a listed host or a CORS origin.
+
+    A browser sends Origin on every cross-site POST; a web page cannot forge it. `null` (sandboxed pages,
+    file://) is foreign."""
+    if not origin:
+        return True
+    if origin in cors_origins:
+        return True
+    try:
+        host = (urlsplit(origin).hostname or "").lower()
+    except ValueError:
+        return False
+    return bool(host) and host in {*LOCAL_HOSTS, *(h.strip().lower() for h in extra_hosts)}
