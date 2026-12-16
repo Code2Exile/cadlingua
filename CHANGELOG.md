@@ -83,7 +83,7 @@ All notable changes to this project are documented here. The format follows
   not be fingerprinted for the geometry check.
 - Before delivery, every object of the saved file (tables, blocks, entities, objects) is compared by handle with the
   drawing saved unchanged; only label text and the declared MTEXT height and width may differ. The check used to
-  compare geometry in memory only. Runs take about a quarter longer.
+  compare geometry in memory only. This is the main cost of the checks; the README gives the measurement.
 - A label the translator returns unchanged is reported as `needs_review` (`unchanged_by_translator`) instead of translated.
 - The web app imports `cadlingua` as an installed package and no longer edits `sys.path`
   (`backend/app/main.py`, `engine_iface.py`). To run it: `pip install ".[web]"` (README, DEPLOY.md and the
@@ -110,7 +110,7 @@ All notable changes to this project are documented here. The format follows
   concern. Each method moved as it was, into one mixin per file: `rules.py` (what is kept and what
   counts as language), `classify.py` (translate or keep, source language), `translate_call.py` (the
   call to the translator and the shielded number-with-unit tokens), `mtext_format.py`, `overflow.py`
-  and `dwg.py` (ODA conversion). `dxf_translator.py` keeps the engine itself: 286 lines. No
+  and `dwg.py` (ODA conversion). `dxf_translator.py` keeps the engine itself. No
   behaviour change: the labels of the corpus manifests are identical.
 - A broken domain pack (missing file, invalid JSON, wrong shape, bad regular expression) stops the CLI with one
   ERROR line and keeps the web app from starting, naming the path and the cause; it used to become an empty
@@ -124,7 +124,7 @@ All notable changes to this project are documented here. The format follows
   corpus drawing has those labels alone.
 - One version number, `cadlingua.__version__` (0.1.0), imported by the web app and tied to the CHANGELOG by a test;
   the old 4.7.5 is gone.
-- The upload page and the README say what has been validated (Spanish or English to German) and the README
+- The upload page and the README say what has been tested (Spanish or English to German, in demo mode only) and the README
   explains how to create a DeepL glossary and where its ID goes.
 - `REQUEST_TIMEOUT_S` is gone: nothing read it.
 - Removed `engine/cadlingua/app_gui.py` (no entry point) and `engine/_test_stubs/` (a fake `deepl` that shadowed the
@@ -179,8 +179,7 @@ All notable changes to this project are documented here. The format follows
 - MTEXT: `\U+00B0` and the like (a character written as its code point, as AutoCAD does for the
   degree sign) is read as that character instead of being dropped as a format code, so `27°`
   in a dimension block is a number and not text.
-- The translation checks about double the run time (measured in demo mode on a synthetic drawing
-  with 75,000 entities: 13.1 s, 6.3 s before).
+- The translation checks add run time; the README gives the one measurement.
 
 ### Added
 - The manifest lists proxy objects that are not drawn (OBJECTS section) under `unreadable_objects`, so every proxy the
@@ -209,14 +208,14 @@ All notable changes to this project are documented here. The format follows
 - The CLI summary now reports the same gaps as the web app (`proxy_entity_count`,
   `anonymous_block_text_count`, `gdt_lossy_count`), and the logs go to stderr so stdout is plain JSON.
 - `backend/tests/test_key_errors.py`: the CLI without a key, with `ENGINE_DEMO=1` and its gap counters.
-- `engine/tests/test_inventory.py`: on the 16 corpus drawings the engine's records equal an
+- `engine/tests/test_inventory.py`: on every corpus drawing the engine's records equal an
   independent walk of the input; every label has one state; a drawing with every kind of text
   holder gets the expected state per label and the saved file holds each record's final text.
-- `engine/tests/test_postconditions.py`: 17 clean drawings pass the five checks; a translator that
+- `engine/tests/test_postconditions.py`: clean drawings pass the five checks; a translator that
   changes a number costs one label; a translator that touches a dimension it was not given, moves
   a line, or a save that writes something else, gets the delivery rejected.
-- `public_corpus/expected_manifests/` with `engine/tests/test_corpus_manifests.py`: the 12 corpus
-  drawings (177 labels) are compared label by label with their expected manifest
+- `public_corpus/expected_manifests/` with `engine/tests/test_corpus_manifests.py`: every corpus
+  drawing is compared label by label with their expected manifest
   (`--update` regenerates them after an intended change).
 - `engine/tests/test_manifest_cli.py`: default and explicit manifest path, summary by state,
   warning on stderr, exit code 3 with no output file on a rejected drawing.
