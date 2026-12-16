@@ -1,5 +1,5 @@
 # ====================================================================
-# DEEPL NATIVE GLOSSARY MANAGER (open-source · per-tenant)
+# DEEPL NATIVE GLOSSARY MANAGER (open-source · per company)
 # ====================================================================
 #
 # Manages DeepL-side native glossaries for maximum precision on technical
@@ -15,8 +15,8 @@
 #
 # CONFIG:
 # - api_key       : DeepL key (env DEEPL_API_KEY only — never hardcoded)
-# - name_prefix   : glossary name prefix (default "Glossary_"); set per brand/tenant
-# - technical_glossaries : injected per-tenant; EMPTY by default (no client IP)
+# - name_prefix   : glossary name prefix (default "Glossary_"); set per brand or company
+# - technical_glossaries : injected per company; EMPTY by default (no client IP)
 #
 # BASED ON: DeepL API v3 Glossaries
 # ====================================================================
@@ -34,7 +34,7 @@ DEFAULT_NAME_PREFIX = "Glossary_"
 
 
 class DeepLGlossaryManager:
-    """Per-tenant DeepL glossary manager. Ships empty — terminology is curated
+    """Per-company DeepL glossary manager. Ships empty — terminology is curated
     per customer (the paid service), not bundled."""
 
     def __init__(self, api_key: str, name_prefix: str = DEFAULT_NAME_PREFIX,
@@ -43,9 +43,9 @@ class DeepLGlossaryManager:
         self.name_prefix = name_prefix or DEFAULT_NAME_PREFIX
         self.glossary_cache: Dict[str, str] = {}  # {lang_pair: glossary_id}
 
-        # Per-tenant term mappings, e.g. {"ES-DE": {"term": "Übersetzung", ...}}.
+        # Per-company term mappings, e.g. {"ES-DE": {"term": "Übersetzung", ...}}.
         # EMPTY by default in the open-source — NO bundled client/vendor content.
-        # A tenant supplies these at runtime (the curation = the service).
+        # The user supplies these at runtime (the curation = the service).
         self.technical_glossaries: Dict[str, Dict[str, str]] = dict(technical_glossaries or {})
 
         logger.info("DeepLGlossaryManager initialised (prefix=%s, pairs=%d)",
@@ -153,7 +153,7 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
 
     api_key = os.environ.get("DEEPL_API_KEY", "")  # open-source: env-only, never hardcoded
-    # Per-tenant terms would be injected here; empty by default (no bundled content).
+    # Per-company terms would be injected here; empty by default (no bundled content).
     manager = DeepLGlossaryManager(api_key, name_prefix=DEFAULT_NAME_PREFIX,
                                    technical_glossaries={})
 

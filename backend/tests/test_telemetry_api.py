@@ -21,7 +21,7 @@ DXF = ("t.dxf",
 
 
 def _client():
-    os.environ.update(ENGINE_MOCK="1", DEV_TIER="paid")  # paid bypasses quota
+    os.environ.update(ENGINE_MOCK="1")
     import app.main as m
     importlib.reload(m)
     from fastapi.testclient import TestClient

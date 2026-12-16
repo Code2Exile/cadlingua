@@ -57,7 +57,7 @@ def _make_fake_oda(folder: Path) -> Path:
 
 def _clean_env(**extra):
     env = {k: v for k, v in os.environ.items()
-           if k not in ("DEEPL_API_KEY", "ENGINE_MOCK", "ENGINE_DEMO", "AUTH_DEV", oda.ENV_VAR)}
+           if k not in ("DEEPL_API_KEY", "ENGINE_MOCK", "ENGINE_DEMO", oda.ENV_VAR)}
     env.update(PYTHONIOENCODING="utf-8", **extra)
     return env
 

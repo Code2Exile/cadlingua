@@ -1,26 +1,11 @@
-"""CADlingua open-source backend — config loader.
+"""CADlingua backend: settings read from the environment.
 
-Settings.from_env (same frozen-dataclass + env pattern) with the
-SaaS fields the seams need. New fields are decision-stable (their VALUES may be
-gated on the open identity and billing decisions, but the fields themselves are not).
-
-Env vars (core + hosted-service):
-  --- core ---
+Env vars:
   DEEPL_API_KEY, TARGET_LANG, SOURCE_LANG, GLOSSARY_<SRC>_<TGT> (any pair, e.g. GLOSSARY_ES_DE),
-  ENGINE_MOCK, MAX_UPLOAD_MB, CORS_ORIGINS, ALLOW_UNSAFE_CORS,
-  REQUEST_TIMEOUT_S, LOG_LEVEL
-  --- open-source SaaS additions ---
-  DATABASE_URL        — Postgres DSN in prod; empty/"sqlite://..." → sqlite (test/dev)
-  REDIS_URL           — empty = PG-backed counter; set = Redis swap
-  FREE_DAILY_LIMIT    — daily cap for free tier (default 5)         [free-identity decision sets it]
-  FREE_ANON_LIMIT     — cap for anonymous (no email) free user      [free-identity decision sets it]
-  AUTH_DEV            — '1' to inject a dev user (offline tests)
-  ENGINE_DEMO         — '1' = real engine + fake translator (valid DXF, labels marked [LANG])
-  SELF_HOSTED         — '1' = single local user, no daily cap (run it on your own machine/server)
-  DEV_TIER            — 'free'|'paid' for the dev user (default free)
-  SUPABASE_JWT_SECRET, SUPABASE_URL, SUPABASE_ANON_KEY  — auth (real flow PENDING (free-identity decision))
-  BILLING_PROVIDER    — 'lemonsqueezy' (baseline) | 'paddle'        [billing-provider decision]
-  LS_WEBHOOK_SECRET, LS_API_KEY                          — billing (verify PENDING (billing-provider decision))
+  MAX_UPLOAD_MB, CORS_ORIGINS, ALLOW_UNSAFE_CORS, REQUEST_TIMEOUT_S, LOG_LEVEL
+  ENGINE_DEMO  — '1' = real engine + fake translator (valid DXF, labels marked [LANG]), no key needed
+  ENGINE_MOCK  — '1' = offline test double (used by the test suite)
+There is one mode: a tool you run yourself, for one trusted user. No login, accounts or quotas.
 """
 from __future__ import annotations
 
@@ -59,20 +44,6 @@ class Settings:
     cors_origins: list
     request_timeout_s: int
     log_level: str
-    # --- SaaS additions ---
-    database_url: str
-    redis_url: str
-    free_daily_limit: int
-    free_anon_limit: int
-    auth_dev: bool
-    dev_tier: str
-    supabase_jwt_secret: str
-    supabase_url: str
-    supabase_anon_key: str
-    billing_provider: str
-    ls_webhook_secret: str
-    ls_api_key: str
-    self_hosted: bool = False
     demo: bool = False
 
     @classmethod
@@ -92,9 +63,6 @@ class Settings:
             cors_origins.append(o)
 
         use_mock = os.environ.get("ENGINE_MOCK", "0") == "1"
-        # AUTH_DEV defaults ON when ENGINE_MOCK is on, so the offline test harness
-        # never needs a real JWT (the gated real-identity flow is an open decision).
-        auth_dev = os.environ.get("AUTH_DEV", "1" if use_mock else "0") == "1"
 
         return cls(
             deepl_api_key=os.environ.get("DEEPL_API_KEY", ""),
@@ -106,18 +74,5 @@ class Settings:
             cors_origins=cors_origins,
             request_timeout_s=int(os.environ.get("REQUEST_TIMEOUT_S", "600")),
             log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
-            database_url=os.environ.get("DATABASE_URL", ""),
-            redis_url=os.environ.get("REDIS_URL", ""),
-            free_daily_limit=int(os.environ.get("FREE_DAILY_LIMIT", "5")),
-            free_anon_limit=int(os.environ.get("FREE_ANON_LIMIT", "5")),
-            auth_dev=auth_dev,
-            self_hosted=os.environ.get("SELF_HOSTED", "0") == "1",
             demo=os.environ.get("ENGINE_DEMO", "0") == "1",
-            dev_tier=os.environ.get("DEV_TIER", "free"),
-            supabase_jwt_secret=os.environ.get("SUPABASE_JWT_SECRET", ""),
-            supabase_url=os.environ.get("SUPABASE_URL", ""),
-            supabase_anon_key=os.environ.get("SUPABASE_ANON_KEY", ""),
-            billing_provider=os.environ.get("BILLING_PROVIDER", "lemonsqueezy"),
-            ls_webhook_secret=os.environ.get("LS_WEBHOOK_SECRET", ""),
-            ls_api_key=os.environ.get("LS_API_KEY", ""),
         )

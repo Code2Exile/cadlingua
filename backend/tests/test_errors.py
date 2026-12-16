@@ -25,7 +25,7 @@ probe.add_exception_handler(HTTPException, http_handler)
 
 @probe.get("/boom")
 async def boom():
-    raise HTTPException(429, "Daily free limit reached.",
+    raise HTTPException(429, "Too many requests.",
                         headers={"Retry-After": "60", "X-RateLimit-Remaining": "0"})
 
 
@@ -36,7 +36,7 @@ def test_error_shape_and_headers_survive():
     r = client.get("/boom")
     assert r.status_code == 429
     body = r.json()
-    assert body["error"] == "Daily free limit reached."
+    assert body["error"] == "Too many requests."
     assert "request_id" in body
     # The patch: exc.headers merged onto the response.
     assert r.headers.get("Retry-After") == "60", "Retry-After dropped — exc-handler patch reverted?"

@@ -2,7 +2,7 @@
 """Run the whole offline test suite (no DeepL key, no network).
 
 Each test file is a standalone script; this runner executes them one by one with
-ENGINE_MOCK=1 and AUTH_DEV=1 and reports PASS/FAIL per file.
+ENGINE_MOCK=1 and reports PASS/FAIL per file.
 
     python run_tests.py
 """
@@ -29,7 +29,7 @@ TESTS = [
 
 
 def main() -> int:
-    env = dict(os.environ, ENGINE_MOCK="1", AUTH_DEV="1", PYTHONIOENCODING="utf-8")
+    env = dict(os.environ, ENGINE_MOCK="1", PYTHONIOENCODING="utf-8")
     env.pop("DEEPL_API_KEY", None)
     failed = []
     for path in TESTS:

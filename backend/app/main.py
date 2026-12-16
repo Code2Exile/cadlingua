@@ -1,12 +1,8 @@
 """CADlingua open-source backend — FastAPI app.
 
-Core: request-id middleware, JSON
-logging, asyncio.Lock + run_in_threadpool, chunked-streamed upload with early
-413, consistent error shape. Adds the SaaS seams as dependencies:
-    Depends(current_user)        — auth.py
-    Depends(enforce_daily_quota) — this file + quota.py
-    POST /api/billing/webhook    — billing.py
-Engine is per-call & stateless via engine_iface ; real engine not wired by default.
+A tool you run yourself: one trusted local user, no login, no accounts. Request-id middleware, JSON
+logging, asyncio.Lock + run_in_threadpool, chunked-streamed upload with early 413, consistent error
+shape. The engine is per-call and stateless via engine_iface.
 
 Deferred to the hardening phase: magic-bytes, CSP/HSTS,
 request-id sanitize, real request timeout. See docs/ROADMAP.md.
@@ -14,7 +10,6 @@ request-id sanitize, real request timeout. See docs/ROADMAP.md.
 from __future__ import annotations
 
 import asyncio
-import datetime as _dt
 import json
 import logging
 import shutil
@@ -24,7 +19,7 @@ import uuid
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -32,11 +27,7 @@ from starlette.background import BackgroundTask
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import Settings
-from app.auth import User, current_user
-from app.db import get_conn, init_schema
 from app.engine_iface import build_engine, capability_summary
-from app import quota
-from app import billing
 from app import security
 
 # Telemetry surface: import the CANONICAL engine telemetry
@@ -130,12 +121,11 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("X-Frame-Options", "DENY")
-        # CSP + HSTS for public exposure. connect-src includes Supabase
-        # (auth); widen for the MoR checkout origin when the billing provider is chosen.
+        # CSP + HSTS for public exposure.
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-            "script-src 'self'; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'")
+            "script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
         response.headers.setdefault(
             "Strict-Transport-Security", "max-age=63072000; includeSubDomains")
         logger.info("request", extra={"request_id": rid, "route": request.url.path,
@@ -149,43 +139,10 @@ app = FastAPI(title="cadlingua", version=APP_VERSION,
 app.state.settings = settings
 app.state.engine = engine
 
-# DB: contract phase = sqlite (one shared connection on app.state). Prod = Postgres.
-_db = get_conn(settings.database_url)
-init_schema(_db)
-app.state.db = _db
-
 if settings.cors_origins:
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                        allow_methods=["GET", "POST"], allow_headers=["*"], max_age=600)
 app.add_middleware(RequestContextMiddleware)
-
-
-# --------------------------------------------------------------------------- quota seam
-def _secs_to_midnight_utc() -> int:
-    now = _dt.datetime.now(_dt.timezone.utc)
-    tomorrow = (now + _dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-    return max(1, int((tomorrow - now).total_seconds()))
-
-
-async def enforce_daily_quota(request: Request, user: User = Depends(current_user)) -> None:
-    """runs BEFORE the upload stream. Paid bypasses; free is capped.
-
-    PENDING (free-identity decision): the anon-vs-email identity split and the exact cap numbers. Here we
-    use settings.free_daily_limit and user.id as the identity key.
-    """
-    if user.tier == "paid":
-        return
-    db = request.app.state.db
-    st = request.app.state.settings
-    ident = user.id  # PENDING (free-identity decision): real anon(cookie+IP) vs email split
-    n = quota.incr(db, ident, quota.today_utc())
-    if n > st.free_daily_limit:
-        raise HTTPException(
-            429, "Daily free limit reached.",
-            headers={"Retry-After": str(_secs_to_midnight_utc()),
-                     "X-RateLimit-Limit": str(st.free_daily_limit),
-                     "X-RateLimit-Remaining": "0"},
-        )
 
 
 # --------------------------------------------------------------------------- upload helper
@@ -233,11 +190,10 @@ async def _write_head_then_stream(file: UploadFile, dest: Path, head: bytes, max
     return total
 
 
-def _run_translation(in_path: Path, out_path: Path, target_lang: str, glossary_id: str | None):
-    """Stateless per-call : no singleton mutation. Engine satisfies the
-    TranslatorEngine Protocol."""
-    return engine.translate_document(in_path, out_path,
-                                     target_lang=target_lang, glossary_id=glossary_id)
+def _run_translation(in_path: Path, out_path: Path, target_lang: str):
+    """Stateless per-call: no singleton mutation. Glossaries come from the GLOSSARY_<SRC>_<TGT>
+    settings the engine was built with."""
+    return engine.translate_document(in_path, out_path, target_lang=target_lang)
 
 
 # --------------------------------------------------------------------------- routes
@@ -266,8 +222,7 @@ async def health():
     return {"status": "ok", "version": APP_VERSION, "engine_tag": ENGINE_TAG,
             "uptime_s": int(time.time() - START_TS),
             "mock_mode": caps.get("mock_mode", False), "capabilities": caps,
-            "limits": {"max_upload_mb": settings.max_upload_mb,
-                       "free_daily_limit": settings.free_daily_limit}}
+            "limits": {"max_upload_mb": settings.max_upload_mb}}
 
 
 @app.post("/api/translate")
@@ -275,8 +230,6 @@ async def translate(
     request: Request,
     file: UploadFile = File(...),
     target_lang: str = Form(default=""),
-    user: User = Depends(current_user),          # first
-    _q: None = Depends(enforce_daily_quota),      # before stream
 ):
     rid = request.state.request_id
     fname = (file.filename or "").lower()
@@ -314,7 +267,7 @@ async def translate(
     try:
         async with _engine_lock:
             counters = await run_in_threadpool(
-                _run_translation, in_path, out_path, effective_target, user.glossary_id
+                _run_translation, in_path, out_path, effective_target
             )
     except HTTPException:
         shutil.rmtree(tmpdir, ignore_errors=True)
@@ -355,7 +308,6 @@ async def translate(
         "X-Any-Silent-Risk": "true" if _silent else "false",
         "X-Target-Lang": effective_target,
         "X-Duration-Ms": str(dur_ms),
-        "X-Glossary-Id": str(user.glossary_id),   # proves per-call routing 
     }
     if getattr(engine, "mock_mode", False):
         headers["X-Mock-Translation"] = "true"
@@ -364,28 +316,11 @@ async def translate(
                         background=BackgroundTask(_cleanup), headers=headers)
 
 
-@app.post("/api/billing/webhook")
-async def billing_webhook(request: Request):
-    """Billing webhook. Order: verify -> idempotent -> apply -> mark. verify/apply are
-    PENDING (billing-provider decision) (provider HMAC + event mapping) → surfaced as 501, NEVER a silent 200."""
-    raw = await request.body()
-    sig = request.headers.get("X-Signature", "")
-    st = request.app.state.settings
-    db = request.app.state.db
-    try:
-        return billing.handle_webhook(db, raw, sig, st.ls_webhook_secret)
-    except billing.BillingError as e:
-        raise HTTPException(401, f"Webhook rejected: {e}")
-    except NotImplementedError as e:
-        raise HTTPException(501, f"Billing PENDING (billing-provider decision): {e}")
-
-
 # --------------------------------------------------------------------------- error shape (+ patch)
 @app.exception_handler(HTTPException)
 async def http_handler(request: Request, exc: HTTPException):
     rid = getattr(request.state, "request_id", "-")
-    #  PATCH: merge exc.headers so 429 Retry-After / X-RateLimit-* survive.
-    # (the original dropped exc.headers — only set X-Request-ID.)
+    # Merge exc.headers so headers such as Retry-After survive on error responses.
     headers = {"X-Request-ID": rid, **(exc.headers or {})}
     return JSONResponse({"error": exc.detail, "request_id": rid},
                         status_code=exc.status_code, headers=headers)

@@ -32,7 +32,7 @@ class TranslatorEngine(Protocol):
 
 class LocalMockEngine:
     """Offline mock for contract tests. Echoes target_lang + glossary_id into the
-    output file so multi-tenant routing is verifiable WITHOUT DeepL or ezdxf.
+    output file so per-call routing is verifiable WITHOUT DeepL or ezdxf.
 
     NOT the product engine — see RealEngineAdapter.
     """
@@ -50,7 +50,7 @@ class LocalMockEngine:
         target_lang: str,
         glossary_id: str | None = None,
     ) -> dict:
-        # Record the per-call routing — proves no singleton bleed across tenants.
+        # Record the per-call routing — proves no state bleeds from one call to the next.
         self.calls.append({"target_lang": target_lang, "glossary_id": glossary_id})
         try:
             raw = Path(in_path).read_text(errors="ignore")
@@ -67,7 +67,7 @@ class RealEngineAdapter:
     """Wraps the DeepL-backed DXF engine (engine/cadlingua) behind the contract.
 
     A fresh DWGDXFTranslator is built per call, so target_lang and glossary_id never
-    leak between requests (tenants).
+    leak from one request to the next.
     """
 
     mock_mode = False

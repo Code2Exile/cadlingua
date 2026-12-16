@@ -21,6 +21,16 @@ All notable changes to this project are documented here. The format follows
 - `scrub_check.py` scans only what git would publish, so a key in your git-ignored `.env` or a
   runtime log no longer fails the test suite.
 
+### Removed
+- The hosted-service (SaaS) code: billing webhook and its provider logic, daily quota and rate limiting,
+  Supabase login, anonymous and tenant identity, the SQLite database and the Postgres schema
+  (`backend/app/billing.py`, `quota.py`, `auth.py`, `db.py`, `models.py`, `backend/migrations/`). CADlingua is now a
+  tool you run yourself, for one trusted user, with no login: what `SELF_HOSTED=1` used to switch on is the only
+  mode, and that variable and `AUTH_DEV`, `DEV_TIER`, `DATABASE_URL`, `REDIS_URL`, `FREE_*`, `SUPABASE_*`,
+  `BILLING_PROVIDER` and `LS_*` are gone. The tests that only exercised that code went with it
+  (auth, billing, multi-tenant glossary routing, quota, rate limit, schema: six files). The `X-Glossary-Id`
+  response header is gone too; glossaries come from `GLOSSARY_<SRC>_<TGT>`. The CSP no longer allows Supabase.
+
 ### Changed
 - DWG input: CADlingua finds the ODA File Converter you installed through `CADLINGUA_ODA_PATH`, the
   versioned install folders (`ODA/ODA File Converter 27.11.0`, `ODA/ODAFileConverter*`; the newest wins) and `PATH`; it no longer looks
@@ -33,10 +43,11 @@ All notable changes to this project are documented here. The format follows
   (`*D`), which are a render cache that AutoCAD rebuilds from the table cells and the dimension text.
 
 ### Added
+- `backend/tests/test_single_user.py`: no login, 12 translations in a row without a 429, no webhook route, no SaaS modules.
 - `public_corpus/web/`: four AutoCAD drawings (CC0, from omd-test-drawings) with `.dxf` and `.dwg`, provenance in
   `public_corpus/SOURCES.md`, and an Examples section in the README with their real demo-mode summaries.
 - `engine/tests/test_web_corpus.py`: the examples keep the counts the README states, and SOURCES.md names every file and the commit.
-- `engine/tests/test_oda_discovery.py` (24 offline test files in total): discovery by variable, install folder and PATH; `.dwg` round trip through the CLI with a stand-in converter.
+- `engine/tests/test_oda_discovery.py`: discovery by variable, install folder and PATH; `.dwg` round trip through the CLI with a stand-in converter.
 - `engine/tests/test_anon_blocks.py`: `*U` translated once, geometry and entity counts intact, `*T`/`*D` still counted.
 - The CLI summary now reports the same gaps as the web app (`proxy_entity_count`,
   `anonymous_block_text_count`, `gdt_lossy_count`), and the logs go to stderr so stdout is plain JSON.

@@ -22,7 +22,7 @@ from cadlingua import keycheck  # noqa: E402
 
 def _env_without_key(**extra):
     env = {k: v for k, v in os.environ.items()
-           if k not in ("DEEPL_API_KEY", "ENGINE_MOCK", "ENGINE_DEMO", "AUTH_DEV")}
+           if k not in ("DEEPL_API_KEY", "ENGINE_MOCK", "ENGINE_DEMO")}
     env.update(PYTHONIOENCODING="utf-8", **extra)
     return env
 

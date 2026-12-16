@@ -35,8 +35,8 @@ python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate · Git Bash: source .venv/Scripts/activate
 pip install -r requirements.txt
 
-DEEPL_API_KEY=your-key SELF_HOSTED=1 uvicorn app.main:app --app-dir backend --port 8000
-# Windows PowerShell: $env:DEEPL_API_KEY="your-key"; $env:SELF_HOSTED="1"; uvicorn app.main:app --app-dir backend --port 8000
+DEEPL_API_KEY=your-key uvicorn app.main:app --app-dir backend --port 8000
+# Windows PowerShell: $env:DEEPL_API_KEY="your-key"; uvicorn app.main:app --app-dir backend --port 8000
 ```
 
 To keep the key out of your shell history, copy `.env.example` to `.env`, put the key there and
@@ -122,7 +122,7 @@ label is only marked `[DE] …`. It shows which labels would go to DeepL, what i
 the report flags; the page says so in a banner and its footer reads `engine: demo, no translation`.
 
 ```bash
-ENGINE_DEMO=1 SELF_HOSTED=1 uvicorn app.main:app --app-dir backend --port 8000
+ENGINE_DEMO=1 uvicorn app.main:app --app-dir backend --port 8000
 ```
 
 The command line honours it too, with no key:
@@ -176,12 +176,12 @@ With a DeepL key, drop `ENGINE_DEMO=1` and set `DEEPL_API_KEY`. The `.dwg` files
 - Text inside anonymous `*U` blocks is translated. Text in AutoCAD tables (`*T`) and in dimension blocks (`*D`) is **counted, not translated**: those blocks are only a drawing cache that AutoCAD rebuilds from the table cells and the dimension text, which the library cannot edit reliably. The report shows how many labels this leaves.
 - Behind a proxy or antivirus that re-signs HTTPS, point `REQUESTS_CA_BUNDLE` (or `SSL_CERT_FILE`) to your CA bundle; CADlingua passes it to the DeepL client.
 - A machine translation of a drawing is an aid, not a replacement: a qualified engineer should review it before manufacturing.
-- The hosted-service parts (free-tier identity, billing) are not finished: see [docs/ROADMAP.md](docs/ROADMAP.md).
+- CADlingua is a tool you run yourself, for one trusted user: there is no login, account system or billing. Do not expose it to the internet without access control (see [DEPLOY.md](DEPLOY.md)).
 
 ## Tests
 
 ```bash
-python run_tests.py      # 25 offline test files, no key and no network needed
+python run_tests.py      # 20 offline test files, no key and no network needed
 ```
 
 ## Project layout

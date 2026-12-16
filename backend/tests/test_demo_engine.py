@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 
 def _client():
-    os.environ.update(ENGINE_MOCK="0", ENGINE_DEMO="1", AUTH_DEV="1", DEV_TIER="paid")
+    os.environ.update(ENGINE_MOCK="0", ENGINE_DEMO="1")
     os.environ.pop("DEEPL_API_KEY", None)
     import app.main as m
     importlib.reload(m)
