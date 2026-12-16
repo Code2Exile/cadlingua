@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
   what is missing and where to put it, instead of a traceback or a half-written file.
 - The DeepL client honours `REQUESTS_CA_BUNDLE` / `SSL_CERT_FILE`, so it works behind proxies
   and antivirus software that re-sign HTTPS.
+- `scrub_check.py` also works in a downloaded ZIP (no `.git`): it skips logs, output and your own
+  `.env` like `.gitignore` does, so `python run_tests.py` stays green after you have run the CLI.
 - `scrub_check.py` scans only what git would publish, so a key in your git-ignored `.env` or a
   runtime log no longer fails the test suite.
 
