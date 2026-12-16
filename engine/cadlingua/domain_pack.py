@@ -56,6 +56,8 @@ def check_domain_pack(path: str | Path | None) -> dict[str, Any]:
     if not isinstance(abbreviations, list) or any(
             not isinstance(pair, (list, tuple)) or len(pair) != 2 for pair in abbreviations):
         raise DomainPackError(f"Domain pack {pack_path}: \"overflow_abbreviations\" must be a list of [from, to] pairs")
+    if any(not isinstance(w, str) or not w.strip() for w in pack.get("short_translatable_words", [])):
+        raise DomainPackError(f"Domain pack {pack_path}: \"short_translatable_words\" must hold non-empty strings")
     direct = pack.get("short_direct_translations", {})
     if not isinstance(direct, dict) or any(
             not isinstance(k, str) or k.count("|") != 1 or not all(k.split("|")) or not isinstance(v, str)

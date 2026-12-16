@@ -44,6 +44,7 @@ def test_broken_packs_name_path_and_cause():
             "invalid regular expression": _write(tmp, '{"preserve_patterns": ["(unclosed"]}', "case3.json"),
             "[from, to] pairs": _write(tmp, '{"overflow_abbreviations": ["x"]}', "case4.json"),
             '"short_translatable_words" must be a list': _write(tmp, '{"short_translatable_words": "PESO"}', "case5.json"),
+            "non-empty strings": _write(tmp, '{"short_translatable_words": [1, "PESO"]}', "case7.json"),
             '"WORD|LANG"': _write(tmp, '{"short_direct_translations": {"DE": "VON"}}', "case6.json"),
         }
         for cause, path in cases.items():
