@@ -1,0 +1,8 @@
+{
+  "_comment": "PUBLIC neutral domain pack (versioned). The default: no client identifiers, no corpus-specific tuning. A generic industrial CAD translator. Per-client tuning is added via a private domain pack (gitignored) or cfg['domain'].",
+  "preserve_patterns": [],
+  "preserve_proper_nouns": [],
+  "en_stopwords": [],
+  "es_stopwords": [],
+  "overflow_abbreviations": []
+}

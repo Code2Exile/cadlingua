@@ -1,0 +1,44 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+**/secrets*
+
+# Local engine config (may hold a DeepL key) and glossary cache
+**/config/default_config.json
+**/glossary_ids.json
+
+# Private domain packs (per-client tuning). Only the example pack is versioned.
+**/domains/private_*.json
+
+# Drawings: never commit real ones. Only the synthetic/demo corpora are versioned.
+*.dwg
+*.dxf
+!engine/demo_corpus/*.dxf
+!public_corpus/*.dxf
+!public_corpus/ezdxf_mit/*.dxf
+
+# Third-party DWG converters (licensed binaries)
+**/ODAFileConverter/
+*.exe
+
+# Runtime output
+**/output/
+logs/
+*.db
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

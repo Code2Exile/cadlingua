@@ -1,0 +1,11 @@
+{
+  "_comment": "EXAMPLE domain pack. Shows how per-company tuning layers on top of the neutral engine: brand names to keep untranslated, an internal drawing-code format, extra stopwords and German overflow abbreviations. Copy it, fill it with your client's data and keep the real one out of git (domains/private_*.json is ignored).",
+  "preserve_patterns": ["\\bEXAMPLE-\\d{3}-[A-Z]{2}\\b"],
+  "preserve_proper_nouns": ["ACME", "WIDGETS"],
+  "en_stopwords": [],
+  "es_stopwords": ["industrial", "industriales"],
+  "overflow_abbreviations": [
+    ["SCHALTSCHRANK FÜR DIE STEUERUNG", "Schaltschrank"],
+    ["Millibar", "mbar"]
+  ]
+}

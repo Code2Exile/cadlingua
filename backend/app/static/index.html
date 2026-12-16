@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CADlingua · DXF drawing translator</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --fg: #1c2330; --muted: #5d6778; --line: #d9dee6;
+    --accent: #1f6feb; --accent-fg: #ffffff; --warn-bg: #fff4d6; --warn-fg: #6b4e00;
+    --err: #b42318; --ok: #1a7f37;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1419; --card: #161c24; --fg: #e6e9ee; --muted: #9aa4b2; --line: #2a3340;
+      --accent: #4c8dff; --accent-fg: #0b0f14; --warn-bg: #3a2f0f; --warn-fg: #f5d77a;
+      --err: #ff7b72; --ok: #56d364;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 24px; }
+  .banner { padding: 12px 14px; border-radius: 8px; margin-bottom: 16px;
+            background: var(--warn-bg); color: var(--warn-fg); font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+          padding: 20px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin: 0 0 6px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+  .row > div { flex: 1 1 220px; }
+  input[type=file], select { width: 100%; padding: 8px; border: 1px solid var(--line);
+          border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }
+  button { padding: 10px 18px; border: 0; border-radius: 8px; background: var(--accent);
+           color: var(--accent-fg); font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: progress; }
+  #status { margin-top: 14px; font-size: 14px; min-height: 1.5em; }
+  #status.err { color: var(--err); } #status.ok { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .risk { color: var(--err); font-weight: 600; }
+  footer { color: var(--muted); font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>CADlingua</h1>
+  <p class="lead">Translate the text of a DXF drawing with DeepL. Geometry, dimensions and codes stay where they are.</p>
+
+  <div id="mock" class="banner" hidden><strong>DEMO MODE</strong>: no DeepL key configured. Every label is only marked with the target language, not translated.</div>
+
+  <form id="form" class="card">
+    <div class="row">
+      <div>
+        <label for="file">Drawing (.dxf)</label>
+        <input id="file" type="file" accept=".dxf" required />
+      </div>
+      <div style="flex:0 1 180px">
+        <label for="target">Target language</label>
+        <select id="target">
+          <option value="DE">German (DE)</option>
+          <option value="EN-GB">English (EN-GB)</option>
+          <option value="EN-US">English (EN-US)</option>
+          <option value="FR">French (FR)</option>
+          <option value="IT">Italian (IT)</option>
+          <option value="PT-PT">Portuguese (PT-PT)</option>
+          <option value="ES">Spanish (ES)</option>
+          <option value="PL">Polish (PL)</option>
+          <option value="NL">Dutch (NL)</option>
+        </select>
+      </div>
+      <div style="flex:0 0 auto"><button id="go" type="submit">Translate</button></div>
+    </div>
+    <div id="status" role="status"></div>
+  </form>
+
+  <section id="report" class="card" hidden>
+    <label>Translation report</label>
+    <table><tbody id="rows"></tbody></table>
+  </section>
+
+  <div class="banner">Machine-generated translation. May contain errors. <strong>Not a substitute for review by a qualified engineer</strong> before manufacturing or construction. The original drawing remains the controlling document.</div>
+
+  <footer id="meta"></footer>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

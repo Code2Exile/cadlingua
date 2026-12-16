@@ -1,0 +1,14 @@
+{
+  "_comment": "Your own engine settings for the CLI. Copy to engine/config/default_config.json (git-ignored) and edit. Keep the DeepL key in the DEEPL_API_KEY environment variable rather than here. glossary_ids maps a pair to a DeepL glossary id, e.g. {\"ES-DE\": \"<id>\"}. short_direct_translations maps \"WORD|LANG\" to a fixed translation, e.g. {\"HOJA|DE\": \"BLATT\"}. domain_pack is a path to a JSON like engine/domains/example_industrial.json.",
+  "deepl_api_key": "",
+  "source_lang": "auto",
+  "target_lang": "DE",
+  "use_glossaries": true,
+  "glossary_ids": {},
+  "domain_pack": "",
+  "short_translatable_words": [],
+  "short_direct_translations": {},
+  "disable_overflow_abbreviations": false,
+  "disable_overflow_shrink": false,
+  "disable_langdetect": false
+}

@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/output
+logs
+.venv
+venv
+public_corpus
+engine/demo_corpus
+**/tests
+*.dwg

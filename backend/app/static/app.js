@@ -1,0 +1,56 @@
+const $ = (id) => document.getElementById(id);
+const status = (msg, cls) => { $("status").textContent = msg; $("status").className = cls || ""; };
+
+fetch("/api/health").then(r => r.json()).then(h => {
+  $("mock").hidden = !h.mock_mode;
+  $("meta").textContent = `v${h.version} · engine: ${h.engine_tag} · max upload ${h.limits.max_upload_mb} MB`;
+}).catch(() => { $("meta").textContent = "API not reachable."; });
+
+const ROWS = [
+  ["X-Translated-Count", "Labels translated"],
+  ["X-Skipped-Count", "Labels kept as-is (codes, dimensions, already in target)"],
+  ["X-Failed-Count", "Labels that failed", true],
+  ["X-Anon-Block-Count", "Text inside table/dimension blocks (not processed)", true],
+  ["X-Gdt-Lossy-Count", "GD&T stacks to verify by hand", true],
+  ["X-Proxy-Entity-Count", "Proxy entities (text not readable)", true],
+  ["X-Completeness", "Completeness"],
+];
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = $("file").files[0];
+  if (!f) return;
+  const fd = new FormData();
+  fd.append("file", f);
+  fd.append("target_lang", $("target").value);
+  $("go").disabled = true; $("report").hidden = true;
+  status("Translating… large drawings can take a minute.");
+  try {
+    const r = await fetch("/api/translate", { method: "POST", body: fd });
+    if (!r.ok) {
+      let detail = r.statusText;
+      try { const j = await r.json(); detail = j.detail || j.error || JSON.stringify(j); } catch (_) {}
+      throw new Error(`${r.status}: ${detail}`);
+    }
+    const blob = await r.blob();
+    const name = (f.name.replace(/\.dxf$/i, "")) + "_" + $("target").value + ".dxf";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    URL.revokeObjectURL(a.href);
+    $("rows").innerHTML = "";
+    for (const [h, label, risky] of ROWS) {
+      const v = r.headers.get(h);
+      if (v === null) continue;
+      const tr = document.createElement("tr");
+      const bad = risky && Number(v) > 0;
+      tr.innerHTML = `<td>${label}</td><td class="${bad ? "risk" : ""}">${v}</td>`;
+      $("rows").appendChild(tr);
+    }
+    $("report").hidden = false;
+    status(`Done: ${name} downloaded.`, "ok");
+  } catch (e) {
+    status(e.message, "err");
+  } finally {
+    $("go").disabled = false;
+  }
+});

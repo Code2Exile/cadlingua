@@ -1,0 +1,200 @@
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+from .engines.deepl_glossary_manager import DeepLGlossaryManager
+from .engines.dxf_translator import DWGDXFTranslator
+
+
+APP_NAME = "CADLINGUA"
+PACKAGE_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = PACKAGE_ROOT.parent
+CONFIG_DIR = PROJECT_ROOT / "config"
+DEFAULT_CONFIG_PATH = CONFIG_DIR / "default_config.json"
+GLOSSARY_CACHE_PATH = CONFIG_DIR / "glossary_ids.json"
+
+PROXY_ENV_KEYS = (
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "GIT_HTTP_PROXY",
+    "GIT_HTTPS_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+)
+
+
+def app_root() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return PROJECT_ROOT
+
+
+def clear_proxy_env() -> None:
+    for key in PROXY_ENV_KEYS:
+        os.environ.pop(key, None)
+
+
+def load_json(path: Path, default: Any) -> Any:
+    if not path.exists():
+        return default
+    with path.open("r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def save_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    with tmp_path.open("w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=2, ensure_ascii=False)
+        handle.write("\n")
+    tmp_path.replace(path)
+
+
+def load_config(config_path: str | Path | None = None) -> dict[str, Any]:
+    path = Path(config_path) if config_path else app_root() / "config" / "default_config.json"
+    if not path.exists() and not config_path:
+        path = DEFAULT_CONFIG_PATH
+    config = load_json(path, {})
+    config.setdefault("target_lang", "DE")
+    config.setdefault("source_lang", "auto")
+    config.setdefault("use_glossaries", True)
+    config.setdefault("clear_proxy_env", True)
+    config.setdefault("disable_langdetect", False)
+    config.setdefault("deepl_api_key", "")
+    config.setdefault("glossary_ids", {})
+    return config
+
+
+def configure_logging(log_dir: str | Path | None = None, verbose: bool = False) -> Path:
+    root = app_root()
+    target_dir = Path(log_dir) if log_dir else root / "logs"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    log_path = target_dir / "cadlingua.log"
+    level = logging.DEBUG if verbose else logging.INFO
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=[
+            logging.FileHandler(log_path, encoding="utf-8"),
+            logging.StreamHandler(sys.stdout),
+        ],
+        force=True,
+    )
+    return log_path
+
+
+def normalize_lang(value: str | None, default: str | None = None) -> str | None:
+    if value is None:
+        return default
+    cleaned = value.strip()
+    if not cleaned or cleaned.lower() == "auto":
+        return None
+    return cleaned.upper()
+
+
+def prepare_config(
+    *,
+    config_path: str | Path | None = None,
+    api_key: str | None = None,
+    source_lang: str | None = None,
+    target_lang: str | None = None,
+    use_glossaries: bool | None = None,
+    clear_proxy: bool | None = None,
+) -> dict[str, Any]:
+    config = load_config(config_path)
+
+    if api_key:
+        config["deepl_api_key"] = api_key
+    elif os.environ.get("DEEPL_API_KEY"):
+        config["deepl_api_key"] = os.environ["DEEPL_API_KEY"]
+
+    if source_lang is not None:
+        normalized_source = normalize_lang(source_lang)
+        if normalized_source:
+            config["source_lang"] = normalized_source
+        else:
+            config.pop("source_lang", None)
+    elif str(config.get("source_lang", "")).lower() == "auto":
+        config.pop("source_lang", None)
+
+    if target_lang:
+        config["target_lang"] = target_lang.upper()
+
+    if use_glossaries is not None:
+        config["use_glossaries"] = use_glossaries
+
+    if clear_proxy is not None:
+        config["clear_proxy_env"] = clear_proxy
+
+    if config.get("clear_proxy_env"):
+        clear_proxy_env()
+
+    if not config.get("deepl_api_key"):
+        raise ValueError(
+            "DeepL API key missing. Set DEEPL_API_KEY, pass --api-key, or edit config/default_config.json."
+        )
+
+    if config.get("use_glossaries"):
+        config["glossary_ids"] = resolve_glossaries(config)
+
+    return config
+
+
+def resolve_glossaries(config: dict[str, Any]) -> dict[str, str]:
+    cache_path = app_root() / "config" / "glossary_ids.json"
+    cached = load_json(cache_path, {})
+    glossary_ids = dict(cached)
+    glossary_ids.update(config.get("glossary_ids") or {})
+
+    target = str(config.get("target_lang", "DE")).upper().split("-")[0]
+    pairs: list[tuple[str, str]] = []
+
+    source = config.get("source_lang")
+    if source:
+        pairs.append((str(source).upper().split("-")[0], target))
+    else:
+        pairs.extend([("ES", target), ("EN", target)])
+
+    manager = DeepLGlossaryManager(config["deepl_api_key"])
+    for source_lang, target_lang in pairs:
+        pair = f"{source_lang}-{target_lang}"
+        if pair in glossary_ids:
+            continue
+        glossary_id = manager.get_or_create_glossary(source_lang, target_lang)
+        if glossary_id:
+            glossary_ids[pair] = glossary_id
+
+    save_json(cache_path, glossary_ids)
+    return glossary_ids
+
+
+def output_path_for(input_path: str | Path, output_dir: str | Path | None, target_lang: str) -> Path:
+    source = Path(input_path)
+    directory = Path(output_dir) if output_dir else app_root() / "output"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory / f"{source.stem}_{target_lang.upper()}{source.suffix.lower()}"
+
+
+def translate_file(input_path: str | Path, output_path: str | Path, config: dict[str, Any]) -> dict[str, Any]:
+    translator = DWGDXFTranslator(config)
+    result = translator.translate_document(input_path, output_path)
+    return {
+        "ok": bool(result),
+        "input": str(input_path),
+        "output": str(output_path),
+        "translated_count": translator.translated_count,
+        "skipped_count": translator.skipped_count,
+        # Trust telemetry: failed_count was DISCARDED here previously — a file
+        # could ship with silent per-entity failures. Now surfaced (see telemetry.py).
+        "failed_count": getattr(translator, "failed_count", 0),
+        "target_lang": config.get("target_lang"),
+        "glossary_pairs": sorted((config.get("glossary_ids") or {}).keys()),
+        "glossary_active": bool(config.get("glossary_ids")),
+    }
