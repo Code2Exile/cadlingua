@@ -117,11 +117,34 @@ def test_cli_demo_mode_runs_without_key():
     print(f"  [PASS] CLI with ENGINE_DEMO=1 and no key: exit 0, {len(texts)} TEXT entities, labels marked")
 
 
+def test_cli_summary_reports_gaps():
+    """README: the tool reports what it could not translate; the CLI summary must carry it too."""
+    import json
+    import tempfile
+    expected = {  # demo_piece_es has one stacked tolerance; demo_anonblock_es hides text in a block
+        "demo_piece_es.dxf": ("gdt_lossy_count", 1),
+        "demo_anonblock_es.dxf": ("anonymous_block_text_count", 1),
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, (key, minimum) in expected.items():
+            r = subprocess.run([sys.executable, "-m", "cadlingua.cli", str(REPO / "public_corpus" / name),
+                                "--target", "DE", "-o", str(Path(tmp) / "o.dxf")],
+                               cwd=REPO / "engine", env=_env_without_key(ENGINE_DEMO="1"),
+                               capture_output=True, text=True, timeout=120)
+            assert r.returncode == 0, (name, r.stderr[-300:])
+            summary = json.loads(r.stdout)
+            for k in ("proxy_entity_count", "anonymous_block_text_count", "gdt_lossy_count"):
+                assert k in summary, (name, k, summary)
+            assert summary[key] >= minimum, (name, key, summary)
+    print("  [PASS] CLI summary carries proxy / anonymous-block / GD&T gap counters")
+
+
 if __name__ == "__main__":
     import traceback
     tests = [test_messages_say_what_and_where, test_key_problem_classifies,
              test_web_without_key_exits_with_one_line, test_cli_without_key_prints_one_line,
-             test_cli_rejected_key_prints_one_line, test_cli_demo_mode_runs_without_key]
+             test_cli_rejected_key_prints_one_line, test_cli_demo_mode_runs_without_key,
+             test_cli_summary_reports_gaps]
     failed = 0
     for fn in tests:
         try:

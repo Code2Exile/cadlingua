@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows
   runtime log no longer fails the test suite.
 
 ### Added
+- The CLI summary now reports the same gaps as the web app (`proxy_entity_count`,
+  `anonymous_block_text_count`, `gdt_lossy_count`), and the logs go to stderr so stdout is plain JSON.
 - `backend/tests/test_key_errors.py` (22 offline test files in total).
 
 ## [0.1.0] - 2026-12-16

@@ -83,7 +83,7 @@ def configure_logging(log_dir: str | Path | None = None, verbose: bool = False) 
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         handlers=[
             logging.FileHandler(log_path, encoding="utf-8"),
-            logging.StreamHandler(sys.stdout),
+            logging.StreamHandler(sys.stderr),  # stdout stays clean: the JSON summary
         ],
         force=True,
     )
@@ -189,12 +189,29 @@ def output_path_for(input_path: str | Path, output_dir: str | Path | None, targe
     return directory / f"{source.stem}_{target_lang.upper()}{source.suffix.lower()}"
 
 
+def _scan_gaps(input_path: str | Path) -> dict[str, int]:
+    """What the engine cannot translate in the INPUT: the per-file gaps the web app reports.
+
+    Returns {} when the input cannot be scanned as DXF (for example a DWG), so a missing
+    scan is never reported as zero gaps.
+    """
+    from .telemetry import scan_doc
+    try:
+        scan = scan_doc(input_path)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("gap scan skipped for %s: %s", input_path, exc)
+        return {}
+    return {key: int(scan.get(key, 0)) for key in
+            ("proxy_entity_count", "anonymous_block_text_count", "gdt_lossy_count")}
+
+
 def translate_file(input_path: str | Path, output_path: str | Path, config: dict[str, Any]) -> dict[str, Any]:
     translator = DWGDXFTranslator(config)
     if config.get("demo"):
         from .demo import DemoTranslator
         translator.translator = DemoTranslator()
     result = translator.translate_document(input_path, output_path)
+    gaps = _scan_gaps(input_path)
     return {
         "ok": bool(result),
         "input": str(input_path),
@@ -208,4 +225,5 @@ def translate_file(input_path: str | Path, output_path: str | Path, config: dict
         "glossary_pairs": sorted((config.get("glossary_ids") or {}).keys()),
         "glossary_active": bool(config.get("glossary_ids")),
         "demo": bool(config.get("demo")),
+        **gaps,
     }

@@ -54,6 +54,10 @@ cd engine
 DEEPL_API_KEY=your-key python -m cadlingua.cli ../public_corpus/demo_piece_es.dxf --target DE -o demo_piece_es_DE.dxf
 ```
 
+The CLI prints a JSON summary on stdout (logs go to stderr): translated, skipped and failed labels,
+plus the gaps `proxy_entity_count`, `anonymous_block_text_count` and `gdt_lossy_count`, so you
+can pipe it to `jq`. A DWG input skips the gap counters.
+
 Docker and server deployment: [DEPLOY.md](DEPLOY.md). All settings: [.env.example](.env.example).
 
 ## What you get

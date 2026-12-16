@@ -25,5 +25,6 @@ decision fail loudly (`NotImplementedError` or HTTP 501) instead of faking a res
 
 - **DXF only** in the web API. The CLI can open DWG only if the ODA File Converter is installed locally (its own license applies).
 - **Text inside anonymous blocks** (AutoCAD tables, dimensions inside blocks) is detected and counted, not translated.
+- **Stacked tolerances and fractions in MTEXT** (`\SH7^h6;`) are flattened to plain text (`H7/h6`) before translation and the stack is not rebuilt (`engine/cadlingua/engines/dxf_translator.py`, marked "lossy by design"). They are counted as `gdt_lossy_count` so you can check them by hand.
 - Quota and account data live in SQLite (in memory by default, a file with `DATABASE_URL=sqlite:///path/cadlingua.db`). Postgres is **not implemented** yet; `backend/migrations/0001_init.postgres.sql` is the target schema for a hosted deployment.
 - German disclaimer texts in `trust/DISCLAIMERS.md` need a native review.
