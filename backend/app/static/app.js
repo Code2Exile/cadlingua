@@ -3,10 +3,11 @@ const status = (msg, cls) => { $("status").textContent = msg; $("status").classN
 
 fetch("/api/health").then(r => r.json()).then(h => {
   $("mock").hidden = !h.mock_mode;
+  if (h.mock_mode) ROWS[0][1] = "Labels found to translate (demo: only marked, not translated)";
   $("meta").textContent = `v${h.version} · engine: ${h.engine_tag} · max upload ${h.limits.max_upload_mb} MB`;
 }).catch(() => { $("meta").textContent = "API not reachable."; });
 
-const ROWS = [
+var ROWS = [
   ["X-Translated-Count", "Labels translated"],
   ["X-Skipped-Count", "Labels kept as-is (codes, dimensions, already in target)"],
   ["X-Failed-Count", "Labels that failed", true],

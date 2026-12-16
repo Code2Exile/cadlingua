@@ -95,7 +95,13 @@ _setup_logging(settings.log_level)
 logger = logging.getLogger("cadlingua")
 
 engine = build_engine(settings)
-ENGINE_TAG = "mock" if getattr(engine, "mock_mode", False) else "deepl"
+# "demo": real engine, fake translator (ENGINE_DEMO=1) · "mock": offline test double · "deepl": real.
+if getattr(engine, "demo", False):
+    ENGINE_TAG = "demo, no translation"
+elif getattr(engine, "mock_mode", False):
+    ENGINE_TAG = "mock"
+else:
+    ENGINE_TAG = "deepl"
 _engine_lock = asyncio.Lock()
 START_TS = time.time()
 
