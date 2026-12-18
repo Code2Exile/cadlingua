@@ -307,6 +307,13 @@ def translate_file(input_path: str | Path, output_path: str | Path, config: dict
                 f"The manifest path is the {role} itself ({target}). Choose another name for the "
                 f"manifest: CADlingua does not overwrite a drawing with it."
             )
+    if target.suffix.lower() in (".dxf", ".dwg"):
+        # Another drawing (or the DXF kept when the conversion back to DWG fails) would be
+        # replaced by a JSON file.
+        raise ValueError(
+            f"The manifest path {target} has a drawing extension. The manifest is JSON: give it "
+            f"another name (for example ending in .json). CADlingua does not overwrite a drawing with it."
+        )
     error = None
     result = None
     try:

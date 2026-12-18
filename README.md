@@ -57,7 +57,7 @@ DEEPL_API_KEY=your-key python -m cadlingua.cli ../public_corpus/demo_piece_es.dx
 The CLI prints a JSON summary on stdout (logs go to stderr), so you can pipe it to `jq`: the labels
 counted by state (`labels`), a verdict (`coverage`), the result of the checks run before delivery
 (`validation`) and the path of the per-label manifest it wrote next to the drawing
-(`<output>.manifest.json`, or `--manifest PATH`, which is refused if it is the input or the output drawing). See [What you get](#what-you-get). The older
+(`<output>.manifest.json`, or `--manifest PATH`, which is refused if it is the input or the output drawing or ends in `.dxf` or `.dwg`). See [What you get](#what-you-get). The older
 counters (`translated_count`, `skipped_count`, `failed_count`, `proxy_entity_count`,
 `anonymous_block_text_count`, `gdt_lossy_count`) are still there. The command line refuses, and writes nothing,
 for an output path that is the input drawing (it would overwrite the original) and a target language DeepL would not accept
@@ -159,7 +159,7 @@ proxy the counter reports is named.
 | Code | Meaning |
 |---|---|
 | 0 | Delivered. Read the warning on stderr if the verdict is not `complete`. |
-| 1 | An error: no key, a file that cannot be read, a failed conversion, every label failed (`aborted`), an output path, or a `--manifest` path, that is the same as the input or the output drawing, a target such as `EN` or `PT` without a region. |
+| 1 | An error: no key, a file that cannot be read, a failed conversion, every label failed (`aborted`), an output path, or a `--manifest` path, that is the same as the input or the output drawing, a `--manifest` path ending in `.dxf` or `.dwg`, a target such as `EN` or `PT` without a region. |
 | 2 | The input file does not exist. |
 | 3 | A check before delivery failed (`rejected`). |
 | 4 | `--require-complete` was given and the drawing was delivered but is not settled: its verdict is not `complete` or `no_labels`, or the checks could not compare everything (`passed_unverified`). |

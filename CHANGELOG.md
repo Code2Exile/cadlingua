@@ -19,6 +19,8 @@ All notable changes to this project are documented here. The format follows
 - DXF R12 drawings are no longer rejected by the saved-file check (ezdxf's save stamp sits elsewhere in R12, and a file
   without handles is now compared by position).
 - `--manifest` pointing at the input or the output drawing is refused instead of overwriting that drawing with the manifest.
+- `--manifest` with a `.dxf` or `.dwg` name is refused: it used to replace any other drawing with that name by the JSON
+  manifest and exit 0.
 - The target language is trimmed and upper-cased before it is checked and used (`--target`, the config file and `TARGET_LANG`),
   and `ES-419` is accepted.
 - A column break in MTEXT no longer glues the two lines it separates: the translator gets them apart and the break is
