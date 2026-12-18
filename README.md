@@ -326,9 +326,8 @@ corpora, the demo corpus, a secret-shape scan). One file at a time:
 ```
 engine/cadlingua/   translation engine, CLI, trust telemetry
 backend/app/        FastAPI service + upload page
-trust/              optional LLM second-opinion reviewer, disclaimer texts
 public_corpus/      sample drawings (synthetic + ezdxf examples)
-docs/ROADMAP.md     what works, open decisions, known limitations
+docs/ROADMAP.md     what works, what is planned, known limitations
 ```
 
 ## Contributing

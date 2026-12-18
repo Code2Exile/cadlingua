@@ -40,5 +40,5 @@ include = ["cadlingua*"]
 [tool.pytest.ini_options]
 # `python run_tests.py` is the entry point: it runs pytest and then the checks that are whole-run
 # scripts, not test functions (chaos, dry run over the corpora, demo corpus validation, secret scan).
-testpaths = ["backend/tests", "trust/tests", "engine/tests"]
+testpaths = ["backend/tests", "engine/tests"]
 python_files = ["test_*.py", "smoke_offline.py", "h_fixes_regression.py"]

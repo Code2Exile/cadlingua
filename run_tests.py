@@ -4,7 +4,7 @@
     pip install -r requirements-dev.txt     # the package from this checkout (editable, with the web extra) plus pytest
     python run_tests.py
 
-It runs pytest over backend/tests, trust/tests and engine/tests (configured in pyproject.toml) and
+It runs pytest over backend/tests and engine/tests (configured in pyproject.toml) and
 then the checks that are whole-run scripts rather than test functions, and reports PASS/FAIL per
 file. Every test file also runs on its own: `python engine/tests/test_inventory.py`, or
 `python -m pytest engine/tests/test_inventory.py`.

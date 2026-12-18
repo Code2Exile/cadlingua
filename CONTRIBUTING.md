@@ -15,7 +15,7 @@ pull requests are the most useful contributions.
    The web app imports `cadlingua` as an installed package and does not edit `sys.path`, so the suite needs that
    editable install: without it (or with a copy installed from elsewhere) `python run_tests.py` stops at once and says so.
 
-2. Add a test next to the code you change (`engine/tests/`, `backend/tests/`, `trust/tests/`).
+2. Add a test next to the code you change (`engine/tests/`, `backend/tests/`).
    Write plain `test_*` functions that `assert`; pytest collects them (`python -m pytest path/to/test_file.py`
    runs one file) and `run_tests.py` runs pytest plus the whole-run checks.
    Continuous integration (`.github/workflows/ci.yml`) runs that suite on Python 3.12 and 3.13, `scrub_check.py` and gitleaks on every pull request.

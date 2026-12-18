@@ -58,7 +58,5 @@ Pulled in by `uvicorn[standard]` and FastAPI: httptools (MIT), websockets (BSD-3
 watchfiles (MIT), python-dotenv (BSD-3-Clause), PyYAML (MIT), uvloop (MIT or Apache-2.0, not on
 Windows), colorama (BSD-3-Clause, Windows only), Starlette (BSD-3-Clause), Pydantic (MIT), AnyIO (MIT).
 
-Optional, only for the LLM second-opinion reviewer: anthropic (MIT), not in `requirements.txt`.
-
 Translation is performed by the [DeepL API](https://www.deepl.com/pro-api) under your own
 DeepL account and its terms.

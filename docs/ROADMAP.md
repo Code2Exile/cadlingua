@@ -1,6 +1,6 @@
-# Roadmap and open decisions
+# Roadmap
 
-What works today and what is deliberately left open.
+What works today, what is planned and what is known not to work.
 
 ## Works today
 
@@ -12,12 +12,6 @@ What works today and what is deliberately left open.
 - Checks before delivery over the whole saved file, object by object by handle against a baseline saved unchanged; a total translator failure writes nothing (`delivery: aborted`).
 
 **Not part of the project:** a hosted multi-user service. Accounts, quotas and billing were removed on 16 December 2026: CADlingua is a tool you run yourself.
-
-## Open decisions (named as referenced in the code)
-
-| Decision | What is open | Where it shows up |
-|---|---|---|
-| Reviewer | Enabling the LLM second-opinion reviewer (needs an Anthropic key; model via `CADLINGUA_REVIEW_MODEL`) | `trust/adjudicator.py` |
 
 ## Planned (no date promised)
 
@@ -34,4 +28,3 @@ What works today and what is deliberately left open.
 - **DXF only** in the web API. The CLI opens DWG only through the ODA File Converter, which the user installs (not included or redistributed; non-commercial use unless you are an ODA member). The DWG round trip was tried with ODA File Converter 27.11 on Windows x64 in demo mode (no DeepL); other versions and systems are untried, and the automated tests use a stand-in script.
 - **Text in AutoCAD tables (`*T` blocks) and dimension blocks (`*D`)** is detected and counted, not translated: the block is a render cache that AutoCAD rebuilds from the ACAD_TABLE cells and the DIMENSION text override, and ezdxf cannot edit table cells reliably. Text in anonymous `*U` blocks is translated; if a `*U` block is the evaluated state of a dynamic block, AutoCAD may rebuild it from the dynamic definition and bring the original text back (not tested without AutoCAD). Next step if wanted: edit the raw ACAD_TABLE cell tags and verify the result in AutoCAD.
 - **Stacked tolerances and fractions in MTEXT** (`\SH7^h6;`) are flattened to plain text (`H7/h6`) before translation and the stack is not rebuilt (`engine/cadlingua/mtext.py`, marked "lossy by design"). They are counted as `gdt_lossy_count` so you can check them by hand.
-- German disclaimer texts in `trust/DISCLAIMERS.md` need a native review.

@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+- The `trust/` folder: an LLM second-opinion reviewer that nothing in the engine, the command line or the web app
+  called, and a draft of disclaimer texts. The disclaimer the upload page shows is unchanged.
+
 ### Fixed
 - DXF R12 drawings are no longer rejected by the saved-file check (ezdxf's save stamp sits elsewhere in R12, and a file
   without handles is now compared by position).

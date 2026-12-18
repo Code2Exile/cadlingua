@@ -1,4 +1,4 @@
-"""pytest setup shared by backend/tests, trust/tests and engine/tests.
+"""pytest setup shared by backend/tests and engine/tests.
 
 Every test starts from the same offline environment (mock engine, no DeepL key) and gets back the
 environment variables, the working folder and the log handlers it found, so a test that switches
@@ -77,9 +77,9 @@ def offline_environment():
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_call(item):
-    """Two older test files (engine/tests/test_telemetry_t4.py, trust/tests/test_adjudicator.py)
-    do not assert: their `check()` records a failed check in a module list that only their own
-    `main()` reads. Without this, those tests would pass under pytest whatever they found."""
+    """An older test file (engine/tests/test_telemetry_t4.py) does not assert: its `check()` records
+    a failed check in a module list that only its own `main()` reads. Without this, those tests
+    would pass under pytest whatever they found."""
     module = getattr(item, "module", None)
     lists = [value for name in ("_fail", "_failures")
              if isinstance(value := getattr(module, name, None), list)]
