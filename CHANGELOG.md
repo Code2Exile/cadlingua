@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-18
+
 ### Removed
 - The `trust/` folder: an LLM second-opinion reviewer that nothing in the engine, the command line or the web app
   called, and a draft of disclaimer texts. The disclaimer the upload page shows is unchanged.
@@ -145,7 +147,7 @@ All notable changes to this project are documented here. The format follows
   pack. Example: `public_corpus/domains/titleblock_es_de.json`. Without a pack, `PESO` and `DE` are kept as
   they are (before, they went to DeepL); the expected manifests of the corpus did not change, because no
   corpus drawing has those labels alone.
-- One version number, `cadlingua.__version__` (0.1.0), imported by the web app and tied to the CHANGELOG by a test;
+- One version number, `cadlingua.__version__`, imported by the web app and tied to the CHANGELOG by a test;
   the old 4.7.5 is gone.
 - The upload page and the README say what has been tested (Spanish or English to German, in demo mode only) and the README
   explains how to create a DeepL glossary and where its ID goes.
@@ -269,5 +271,6 @@ All notable changes to this project are documented here. The format follows
 - 21 offline test files (`python run_tests.py`), Dockerfile and deployment guide.
 - Contributing guide, security policy, issue and pull request templates.
 
-[Unreleased]: https://github.com/Code2Exile/cadlingua/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Code2Exile/cadlingua/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Code2Exile/cadlingua/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/Code2Exile/cadlingua/releases/tag/v0.1.0
