@@ -11,6 +11,16 @@ from ..manifest import sha256_of
 from ..oda import find_oda_converter
 from ..postconditions import DeliveryRejected
 
+
+def _free_name(path: Path) -> Path:
+    """`path` if nothing is there yet, else `<stem>-2<suffix>`, `<stem>-3<suffix>`... that is free."""
+    candidate, n = path, 1
+    while candidate.exists():
+        n += 1
+        candidate = path.with_name(f"{path.stem}-{n}{path.suffix}")
+    return candidate
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -79,11 +89,13 @@ class DwgMixin:
             # Step 3: Convert back to DWG
             logger.info("Converting translated DXF back to DWG...")
             if not self._convert_dxf_to_dwg(translated_dxf, output_file):
-                # If conversion back fails, at least save as DXF
-                logger.warning("Could not convert back to DWG, saving as DXF")
-                shutil.copy2(translated_dxf, output_file.with_suffix('.dxf'))
-                self._manifest_for_dwg(input_file, output_file.with_suffix('.dxf'))
-                return output_file.with_suffix('.dxf')
+                # If conversion back fails, at least save as DXF, under a name no file has yet:
+                # <output>.dxf may be another drawing of the user's.
+                kept = _free_name(output_file.with_suffix('.dxf'))
+                logger.warning(f"Could not convert back to DWG, saving as DXF: {kept}")
+                shutil.copy2(translated_dxf, kept)
+                self._manifest_for_dwg(input_file, kept)
+                return kept
 
             logger.info(f"Successfully translated DWG: {output_file}")
             self._manifest_for_dwg(input_file, output_file)

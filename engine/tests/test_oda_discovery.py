@@ -188,6 +188,34 @@ def test_failed_conversion_back_names_the_file_that_exists():
           "the .dxf that exists, one ERROR line")
 
 
+def test_failed_conversion_back_never_overwrites_an_existing_dxf():
+    """The DXF kept when the DWG cannot be written back went to <output>.dxf even if a drawing of
+    the user's was already there, and replaced it. It now goes to the first free name."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        exe = _make_fake_oda(tmp / "oda")
+        dwg = tmp / "piece.dwg"
+        dwg.write_bytes(b"FAKEDWG\n" + (REPO / "public_corpus" / "demo_piece_es.dxf").read_bytes())
+        out = tmp / "piece_DE.dwg"
+        mine = tmp / "piece_DE.dxf"
+        mine.write_bytes(b"the user's own drawing")
+        (tmp / "piece_DE-2.dxf").write_bytes(b"and another one")
+        r = subprocess.run([sys.executable, "-m", "cadlingua.cli", str(dwg), "--target", "DE", "-o", str(out)],
+                           cwd=ROOT, env=_clean_env(ENGINE_DEMO="1", FAKE_ODA_FAILS_BACK="1", **{oda.ENV_VAR: str(exe)}),
+                           capture_output=True, text=True, timeout=180)
+        assert r.returncode == 1, (r.returncode, r.stderr[-500:])
+        assert mine.read_bytes() == b"the user's own drawing", "an existing DXF was overwritten"
+        assert (tmp / "piece_DE-2.dxf").read_bytes() == b"and another one"
+        kept = tmp / "piece_DE-3.dxf"
+        summary = json.loads(r.stdout)
+        assert summary["ok"] is False and summary["output"] == str(kept), summary
+        assert "[DE] CHAPA DE ACERO" in kept.read_text(encoding="utf-8", errors="ignore")
+        manifest = json.loads(Path(summary["manifest"]).read_text(encoding="utf-8"))
+        assert manifest["output"]["path"] == str(kept), manifest["output"]
+    print("  [PASS] conversion back to DWG fails with piece_DE.dxf and piece_DE-2.dxf already there: both "
+          "intact, the translation kept as piece_DE-3.dxf, named in the summary and the manifest")
+
+
 def test_missing_oda_gives_one_actionable_line():
     with tempfile.TemporaryDirectory() as tmp:
         dwg = Path(tmp) / "x.dwg"
@@ -208,6 +236,7 @@ if __name__ == "__main__":
     tests = [test_env_var_file_and_folder, test_install_folders_newest_version_wins, test_path_lookup,
              test_dwg_round_trip_keeps_stdout_json, test_dwg_summary_counts_gaps_of_the_converted_dxf,
              test_failed_conversion_back_names_the_file_that_exists,
+             test_failed_conversion_back_never_overwrites_an_existing_dxf,
              test_missing_oda_gives_one_actionable_line]
     failed = 0
     for fn in tests:
