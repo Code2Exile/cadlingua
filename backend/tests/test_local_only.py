@@ -161,6 +161,39 @@ def test_total_translator_failure_is_a_502_and_leaves_nothing():
     assert _leftovers() == before
 
 
+def test_an_engine_that_writes_nothing_is_logged_with_the_request_id():
+    """The engine returns without an error and without the drawing: the 500 names the request id
+    and the server log says what the folder held, so the case can be traced."""
+    import logging
+
+    records: list[logging.LogRecord] = []
+
+    class Keep(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    def writes_nothing(self, in_path, out_path):
+        return out_path                      # no error, no file
+
+    m, c = _client()
+    before = _leftovers()
+    m.engine._cls = type("Silent", (m.engine._cls,), {"translate_document": writes_nothing})
+    handler = Keep(level=logging.ERROR)
+    logging.getLogger("cadlingua").addHandler(handler)
+    try:
+        r = c.post("/api/translate", files=FILES, data={"target_lang": "DE"})
+    finally:
+        logging.getLogger("cadlingua").removeHandler(handler)
+    rid = r.headers["x-request-id"]
+    assert r.status_code == 500, (r.status_code, r.text[:200])
+    assert f"See the server log for request {rid}" in r.json()["error"], r.text[:200]
+    assert "cadlingua_" not in r.text and "Temp" not in r.text, "no server path in the answer"
+    logged = [x for x in records if x.getMessage() == "translate.no_output_file"]
+    assert logged and logged[0].request_id == rid, [x.getMessage() for x in records]
+    assert "input.dxf" in logged[0].folder_contents, logged[0].folder_contents
+    assert _leftovers() == before, "the temporary folder was left behind"
+
+
 def test_validation_passed_unverified_reaches_the_headers():
     from app.engine_iface import report_headers
     manifest = {"counts": {"translated": 2, "preserved": 0, "needs_review": 0, "unsupported": 0, "failed": 0, "total": 2},
@@ -225,6 +258,7 @@ if __name__ == "__main__":
              test_listed_hosts_and_cors_origins_are_allowed, test_manifest_in_the_response_has_no_server_path,
              test_temporary_folder_is_removed_when_the_upload_cannot_be_written,
              test_total_translator_failure_is_a_502_and_leaves_nothing,
+             test_an_engine_that_writes_nothing_is_logged_with_the_request_id,
              test_validation_passed_unverified_reaches_the_headers,
              test_the_target_language_rule_is_the_engines_not_a_copy,
              test_the_default_target_is_normalised_and_a_numeric_region_is_accepted,

@@ -10,6 +10,11 @@ All notable changes to this project are documented here. The format follows
 - The `trust/` folder: an LLM second-opinion reviewer that nothing in the engine, the command line or the web app
   called, and a draft of disclaimer texts. The disclaimer the upload page shows is unchanged.
 
+### Changed
+- If the engine returns without an error but without the translated drawing, the web app's 500 now names the request
+  id and the server log records what the request's folder held. The cause of that case is still unknown: it was seen
+  once and could not be reproduced.
+
 ### Fixed
 - DXF R12 drawings are no longer rejected by the saved-file check (ezdxf's save stamp sits elsewhere in R12, and a file
   without handles is now compared by position).

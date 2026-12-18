@@ -59,7 +59,7 @@ class JsonFormatter(logging.Formatter):
         }
         for k in ("request_id", "route", "status_code", "duration_ms",
                   "translated_count", "skipped_count", "failed_count",
-                  "upload_filename"):
+                  "upload_filename", "folder_contents"):
             v = getattr(record, k, None)
             if v is not None:
                 payload[k] = v
@@ -315,7 +315,13 @@ async def translate(
         dur_ms = int((time.perf_counter() - t0) * 1000)
 
         if not out_path.exists():
-            raise HTTPException(500, "Engine produced no output file.")
+            # The engine returned without an error and without the drawing. Log what the folder
+            # holds, so the cause can be found from the request id; the client gets no paths.
+            logger.error("translate.no_output_file",
+                         extra={"request_id": rid, "upload_filename": file.filename,
+                                "folder_contents": sorted(p.name for p in tmpdir.iterdir())})
+            raise HTTPException(500, f"The engine produced no output file. "
+                                     f"See the server log for request {rid}.")
 
         def _cleanup():
             shutil.rmtree(tmpdir, ignore_errors=True)
