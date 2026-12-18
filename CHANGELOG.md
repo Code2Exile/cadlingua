@@ -13,7 +13,7 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 - If the engine returns without an error but without the translated drawing, the web app's 500 now names the request
   id and the server log records what the request's folder held. The cause of that case is still unknown: it was seen
-  once and could not be reproduced.
+  during manual runs and could not be reproduced.
 
 ### Fixed
 - DXF R12 drawings are no longer rejected by the saved-file check (ezdxf's save stamp sits elsewhere in R12, and a file
@@ -21,12 +21,15 @@ All notable changes to this project are documented here. The format follows
 - `--manifest` pointing at the input or the output drawing is refused instead of overwriting that drawing with the manifest.
 - `--manifest` with a `.dxf` or `.dwg` name is refused: it used to replace any other drawing with that name by the JSON
   manifest and exit 0.
-- When the ODA converter cannot write the DWG back, the DXF it keeps no longer replaces a file already named
-  `<output>.dxf`: it goes to the first free name (`<output>-2.dxf`, `<output>-3.dxf`...), which the summary names.
+- When the ODA converter cannot write the DWG back, the DXF it keeps no longer replaces a file that already has that
+  name (`piece_DE.dxf` for `-o piece_DE.dwg`): it goes to the first free name (`piece_DE-2.dxf`, `piece_DE-3.dxf`...),
+  which the summary names.
 - The target language is trimmed and upper-cased before it is checked and used (`--target`, the config file and `TARGET_LANG`),
   and `ES-419` is accepted.
 - A column break in MTEXT no longer glues the two lines it separates: the translator gets them apart and the break is
   written back in its place.
+- A column break, dimension wrap or paragraph break at the start or the end of an MTEXT is written back in its place
+  instead of being dropped (the label was reported `needs_review` / `inline_format_moved`).
 - When the translator fails for every label, the web app answers 502 with «The translator failed for every label; nothing
   was written», instead of the generic 500 (the cause stays in the server log).
 - An underlined, overlined or struck-through heading in MTEXT is now translated. It was skipped as if it were a

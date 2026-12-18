@@ -40,7 +40,8 @@ curl http://127.0.0.1:8000/api/health
 interface, and the service has no login: anyone who reaches it spends your DeepL quota. Leave it on `127.0.0.1`
 unless you put access control in front (see the end of step 3).
 
-The image runs as a non-root user and has a health check on `/api/health`.
+The image runs as a non-root user and has a health check on `/api/health`. The CI does not build the image, so a
+change can break it unnoticed: after updating, run `docker build` and the health check above.
 
 > Behind a corporate proxy or an antivirus that inspects HTTPS, `pip install` inside the build
 > can fail with `CERTIFICATE_VERIFY_FAILED`. Build where the network is not intercepted, or add

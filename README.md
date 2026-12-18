@@ -5,7 +5,7 @@ send drawings abroad, keeps geometry, dimensions and codes untouched, and report
 could not translate.
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Python 3.13 tested](https://img.shields.io/badge/python-3.13%20tested-3776AB?logo=python&logoColor=white)](requirements.txt)
+[![Python 3.12 | 3.13 tested](https://img.shields.io/badge/python-3.12%20%7C%203.13%20tested-3776AB?logo=python&logoColor=white)](.github/workflows/ci.yml)
 
 **Before you start:**
 - **A [DeepL API](https://www.deepl.com/pro-api) key is required to translate.** DeepL does the
