@@ -29,6 +29,7 @@ web = [
 
 [project.scripts]
 cadlingua = "cadlingua.cli:main"
+cadlingua-review = "cadlingua.review:main"
 
 [tool.setuptools.dynamic]
 version = { attr = "cadlingua.__version__" }

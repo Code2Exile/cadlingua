@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format follows
 - `require_complete=true` on `POST /api/translate`, and a checkbox on the upload page: the rule of `--require-complete`
   for the web app. A drawing that is delivered but not settled answers 409 with the drawing as the body and
   `X-Require-Complete: not_met`. Without the field nothing changes.
+- `cadlingua-review approve` marks labels of a manifest as approved by a person, and `cadlingua-review tmx` exports the
+  approved ones as TMX 1.4. A new run no longer loses them: the manifest it replaces is kept as
+  `<name>.approved-<n>.manifest.json`.
 
 ### Fixed
 - `DeepLGlossaryManager.update_glossary_terms` replaces a glossary created by an earlier run. It only deleted the one

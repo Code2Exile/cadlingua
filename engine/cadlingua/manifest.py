@@ -205,6 +205,23 @@ def write_manifest(path: str | Path, manifest: dict[str, Any]) -> Path:
     return target
 
 
+def keep_approved(path: str | Path) -> Path | None:
+    """Before a new run replaces the manifest at `path`: if a person approved labels in it, copy it to
+    `<name>.approved-<n>.manifest.json` (first free number) and return the copy."""
+    target = Path(path)
+    try:
+        labels = json.loads(target.read_text(encoding="utf-8"))["labels"]
+        if not any("approved" in label for label in labels):
+            return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None      # no manifest there, or a file that is not one
+    stem, n = target.name.removesuffix(".json").removesuffix(".manifest"), 1
+    while (copy := target.with_name(f"{stem}.approved-{n}.manifest.json")).exists():
+        n += 1
+    copy.write_bytes(target.read_bytes())
+    return copy
+
+
 def default_manifest_path(output_path: str | Path) -> Path:
     """<output>.manifest.json next to the translated drawing (drawing_DE.dxf.manifest.json)."""
     output = Path(output_path)

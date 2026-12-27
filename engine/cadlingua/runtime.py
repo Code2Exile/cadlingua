@@ -10,7 +10,7 @@ from typing import Any
 
 from .engines.deepl_glossary_manager import DeepLGlossaryManager
 from .engines.dxf_translator import DWGDXFTranslator, _same_file
-from .manifest import default_manifest_path, summary_of, write_manifest
+from .manifest import default_manifest_path, keep_approved, summary_of, write_manifest
 from .postconditions import DeliveryRejected
 
 
@@ -322,6 +322,7 @@ def translate_file(input_path: str | Path, output_path: str | Path, config: dict
         error = str(exc)
     except Exception:
         if getattr(translator, "manifest", None):
+            keep_approved(target)
             write_manifest(target, translator.manifest)
         raise
     manifest = getattr(translator, "manifest", None)
@@ -345,6 +346,9 @@ def translate_file(input_path: str | Path, output_path: str | Path, config: dict
     if manifest:
         # What happened to every label, by state; a verdict instead of a percentage.
         summary.update(summary_of(manifest))
+        kept = keep_approved(target)
+        if kept:
+            summary["approved_manifest"] = str(kept)   # the approvals of the run this one replaces
         summary["manifest"] = str(write_manifest(target, manifest))
     if error is not None:
         summary["error"] = error

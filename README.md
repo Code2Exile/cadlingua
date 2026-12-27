@@ -219,6 +219,31 @@ headers (`X-Translated-Count`, `X-Skipped-Count`, `X-Failed-Count`, `X-Anon-Bloc
 `X-Gdt-Lossy-Count`, `X-Proxy-Entity-Count`, `X-Any-Silent-Risk`) are still sent; `X-Completeness`
 is gone, because it left out everything that was skipped and read 1.0 for an empty drawing.
 
+## Approve translations and reuse them (TMX)
+
+`translated` means a machine did it. `cadlingua-review` records which translations a person approved, and writes only
+those to a TMX file, the exchange format of translation memories:
+
+```bash
+cadlingua-review approve plan_DE.dxf.manifest.json --all --by "Your name"      # every `translated` label but safety text
+cadlingua-review approve plan_DE.dxf.manifest.json --label 8F                  # one label, by its handle
+cadlingua-review approve plan_DE.dxf.manifest.json --label 8A --text "Stahlblech"   # approve a correction
+cadlingua-review tmx plan_DE.dxf.manifest.json other_DE.dxf.manifest.json --source ES -o memory.tmx
+```
+
+- Read the labels before `--all`: it is your approval, not a check. `needs_review` labels and safety text always have to
+  be named one by one, and the command lists the ones that are left.
+- `--text` changes what goes into the memory, **not the drawing**: correct that in your CAD tool. A correction that
+  changes a number, a code or a unit is refused.
+- The export stops if the same text was approved with two translations. `--source` is the language of the originals: the manifest
+  does not record it, so do not mix drawings in different languages.
+- `--undo` removes a mark. If you translate a drawing again, the manifest with your approvals is kept as
+  `<name>.approved-1.manifest.json` and the summary names it.
+- Demo manifests are refused. The TMX quotes the drawing, so it is as private as the drawing (git ignores it here).
+
+CADlingua writes the TMX and does not load it into DeepL or use it by itself yet. Importing it into DeepL or a
+CAT tool has not been tried.
+
 ## Check the pipeline without a key: labels are marked, not translated
 
 `ENGINE_DEMO=1` runs the real engine with a stand-in translator. **Nothing is translated**: each
