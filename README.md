@@ -244,6 +244,29 @@ cadlingua-review tmx plan_DE.dxf.manifest.json other_DE.dxf.manifest.json --sour
 CADlingua writes the TMX and does not load it into DeepL or use it by itself yet. Importing it into DeepL or a
 CAT tool has not been tried.
 
+## Log everything that is read, and look for faults
+
+`cadlingua-log` writes every label and dimension the engine reads from a drawing, one JSON object per line. It runs on
+its own, so translating does not get slower:
+
+```bash
+cadlingua-log write plan.dxf --manifest plan_DE.dxf.manifest.json -o run1.jsonl   # the original drawing; several allowed
+cadlingua-log analyze run1.jsonl                       # what looks wrong, grouped, most frequent first
+cadlingua-log analyze run2.jsonl --before run1.jsonl   # and what changed since an earlier log
+```
+
+- **Labels:** text as stored and as read, container, layer, position, style, font, height, colour, format codes, and the
+  sizes it states (`4x Ø12 H7`, `M8x1.25`, `R5`, `25 ±0.1`). With `--manifest`, also state, reason and translation.
+- **Dimensions:** kind, value from the geometry, declared unit, tolerance, text shown, and whether both agree
+  (`agrees`; `null` when they cannot be compared).
+- **`analyze` looks for:** text that could not be read, format codes read as text, broken characters, dimensions typed over
+  with another number, labels not translated by reason, translations that may not fit, and the same text translated in
+  two ways. Each is a place to look at, not a verdict. `--json` gives it to another program.
+- To improve the engine: log the same drawings before and after a change, and compare. Drawings are matched by file hash.
+- Positions are in the coordinates of the container. A block is logged once, however many times it is inserted.
+- The unit is the one the file declares, which many drawings leave wrong.
+- The log quotes the drawing, so it is as private as the drawing (git ignores `*.jsonl` here).
+
 ## Check the pipeline without a key: labels are marked, not translated
 
 `ENGINE_DEMO=1` runs the real engine with a stand-in translator. **Nothing is translated**: each

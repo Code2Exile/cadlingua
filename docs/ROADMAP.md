@@ -11,6 +11,7 @@ What works today, what is planned and what is known not to work.
 - `cadlingua --require-complete`: an unattended run exits 4 when the delivered drawing is not settled (failed, unsupported or to-review labels, or checks that could not compare everything). The web app has the same rule: `require_complete=true` answers 409, with the drawing as the body, and the upload page has a checkbox.
 - Checks before delivery over the whole saved file, object by object by handle against a baseline saved unchanged; a total translator failure writes nothing (`delivery: aborted`).
 - `cadlingua-review`: a person approves labels in the manifest and exports the approved ones as TMX.
+- `cadlingua-log`: everything read from a drawing as JSON Lines, an analysis that looks for faults, and a comparison of two runs.
 - Test coverage of the pytest run, including the command line it starts in other processes, with a minimum that CI enforces.
 
 **Not part of the project:** a hosted multi-user service. Accounts, quotas and billing were removed on 16 December 2026: CADlingua is a tool you run yourself.
