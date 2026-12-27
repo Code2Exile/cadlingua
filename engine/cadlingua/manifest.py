@@ -62,6 +62,7 @@ class LabelRecord:
     safety: bool = False
     adjustments: dict[str, list] | None = None   # MTEXT char_height / width changed to fit
     detail: str | None = None                    # error text, or the rejected translation
+    approved: dict[str, str] | None = None       # a person's approval of an earlier run, reused here
     action: str = "none"                         # translated | kept | failed | none (not serialized)
 
     @property
@@ -91,6 +92,8 @@ class LabelRecord:
             out["adjustments"] = self.adjustments
         if self.detail:
             out["detail"] = self.detail
+        if self.approved:
+            out["approved"] = dict(self.approved)
         return out
 
 

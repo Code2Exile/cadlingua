@@ -46,6 +46,7 @@ class LabelPlan(NamedTuple):
     context: str | None = None
     plain: str = ""
     symbol_prefix: str = ""
+    approved: dict | None = None    # the approval of an earlier run that already answers it
 
 
 def _same_file(first: Path, second: Path) -> bool:
@@ -155,7 +156,8 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         # Decide about every label, translate each different text once, then write.
         plans = [self._plan_slot(slot) for slot in inventory]
         answers = self._translate_all((plan.send, plan.context) for plan in plans if plan.send is not None)
-        records = [plan.record if plan.send is None
+        records = [self._write_slot(slot, plan, plan.approved["text"]) if plan.approved
+                   else plan.record if plan.send is None
                    else self._write_slot(slot, plan, answers[plan.send, plan.context])
                    for slot, plan in zip(inventory, plans)]
         self.records = records
@@ -215,6 +217,8 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         )
         if cfg.get("deepl_context"):
             self.manifest["deepl_context"] = True
+        if cfg.get("approved_translations"):
+            self.manifest["reused_approvals"] = sum(1 for r in records if r.approved)
         if not delivered:
             self.manifest["rejected_output"] = str(rejected_copy)
             message = rejection_message(validation)
@@ -279,6 +283,11 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             else:
                 record.state, record.reason = PRESERVED, why
             return LabelPlan(record)
+        # What a person approved for this text wins over the translator and over the rules that keep
+        # a short word because nobody has looked at it.
+        approved = (getattr(self, "config", {}) or {}).get("approved_translations", {}).get(slot.visible(original).strip())
+        if approved and (translate or why in REVIEW_WHEN_KEPT):
+            return LabelPlan(record, plain=plain, approved=approved)
         if not translate:
             record.action = "kept"
             if why in UNSUPPORTED_WHEN_KEPT:
@@ -306,14 +315,15 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
                 # likely to overflow the box. Apply BEFORE _preserve_mtext_format so format
                 # codes still wrap correctly.
                 cfg = getattr(self, "config", {}) or {}
-                if (not cfg.get("disable_overflow_abbreviations")
+                if (not cfg.get("disable_overflow_abbreviations") and not plan.approved
                         and len(result_text) > len(plain) * 1.3):
                     result_text = self._apply_overflow_abbreviations(result_text)
                 # Replace text while preserving formatting codes
                 final = self._preserve_mtext_format(original, plain, result_text)
             else:
                 result_text = None
-                final = answer
+                # An approval has no outer blanks: the label keeps its own.
+                final = original.replace(original.strip(), answer, 1) if plan.approved else answer
         except Exception as e:
             logger.error(f"Translation error for {slot.entity_type}: {e}")
             record.action = "failed"
@@ -329,6 +339,11 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             record.state, record.reason = FAILED, problem[0]
             record.detail = f"{problem[1]}; answer not written: {final!r}"[:400]
             logger.warning(f"Translation of {slot.entity_type} {slot.handle} not written: {problem[1]}")
+            return record
+
+        if final == original and plan.approved:
+            record.action = "kept"
+            record.state, record.reason, record.approved = PRESERVED, "approved", plan.approved
             return record
 
         if final == original:
@@ -367,12 +382,13 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             review.append("anonymous_u_block")
         if slot.entity_type in MULTILEADER_TYPES:
             review.append("multileader_unverified")
-        if record.safety:
+        if record.safety and not plan.approved:
             review.append("safety_text")
         if review:
             record.state, record.reason, record.notes = NEEDS_REVIEW, review[0], review[1:]
         else:
-            record.state, record.reason = TRANSLATED, "translated"
+            record.state, record.reason = TRANSLATED, "approved" if plan.approved else "translated"
+            record.approved = plan.approved
         return record
 
 # Alias for compatibility with GUI

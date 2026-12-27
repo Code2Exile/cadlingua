@@ -6,6 +6,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from collections.abc import Iterable
 from typing import Any
 
 from .engines.deepl_glossary_manager import DeepLGlossaryManager
@@ -194,6 +195,7 @@ def prepare_config(
     target_lang: str | None = None,
     use_glossaries: bool | None = None,
     deepl_context: bool | None = None,
+    reuse: Iterable[str | Path] = (),
     clear_proxy: bool | None = None,
     demo: bool = False,
 ) -> dict[str, Any]:
@@ -227,6 +229,10 @@ def prepare_config(
 
     if deepl_context is not None:
         config["deepl_context"] = deepl_context
+
+    if reuse:
+        from .review import load_approvals
+        config["approved_translations"] = load_approvals(reuse, config["target_lang"])
 
     if clear_proxy is not None:
         config["clear_proxy_env"] = clear_proxy
