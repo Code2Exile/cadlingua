@@ -110,7 +110,7 @@ def approved_pairs(manifests: dict[str, dict[str, Any]]) -> tuple[str, dict[str,
     """Target language and {source text: approval} over several manifests (by path)."""
     targets = {str(manifest.get("target_lang") or "").upper() for manifest in manifests.values()}
     if len(targets) != 1:
-        raise ReviewError(f"one TMX holds one target language, and these manifests have: {', '.join(sorted(targets))}")
+        raise ReviewError(f"these manifests have different target languages: {', '.join(sorted(targets))}")
     pairs: dict[str, dict[str, Any]] = {}
     where: dict[str, str] = {}
     conflicts = []
@@ -130,6 +130,16 @@ def approved_pairs(manifests: dict[str, dict[str, Any]]) -> tuple[str, dict[str,
         raise ReviewError("the same text was approved with different translations; settle them first:\n"
                           + "\n".join(conflicts))
     return targets.pop(), pairs
+
+
+def load_approvals(paths, target_lang: str) -> dict[str, dict[str, Any]]:
+    """{source text: approval} of earlier manifests, for a run into `target_lang`."""
+    found, pairs = approved_pairs({str(path): load_manifest(path) for path in paths})
+    if found != target_lang.upper():
+        raise ReviewError(f"the approved translations are in {found} and this run is into {target_lang}")
+    if not pairs:
+        raise ReviewError("no approved labels: mark them first with `cadlingua-review approve`")
+    return pairs
 
 
 def write_tmx(path: str | Path, source_lang: str, target_lang: str, pairs: dict[str, dict[str, Any]]) -> Path:

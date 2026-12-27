@@ -34,6 +34,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-glossaries", action="store_true", help="Do not create/use DeepL glossaries")
     parser.add_argument("--context", action="store_true",
                         help="Send DeepL the nearest labels as context with each one (not billed)")
+    parser.add_argument("--reuse", action="append", default=[], metavar="MANIFEST",
+                        help="Take the translations approved in the manifest of an earlier drawing or revision "
+                             "(cadlingua-review approve) instead of asking DeepL; repeat for more")
     parser.add_argument("--keep-proxy", action="store_true", help="Keep HTTP proxy environment variables")
     parser.add_argument("--verbose", action="store_true", help="Verbose logs")
     return parser
@@ -60,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
             target_lang=args.target,
             use_glossaries=not args.no_glossaries,
             deepl_context=args.context or None,      # not given: the config file decides
+            reuse=args.reuse,
             clear_proxy=not args.keep_proxy,
             demo=demo,
         )

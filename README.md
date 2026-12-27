@@ -256,8 +256,19 @@ cadlingua-review tmx plan_DE.dxf.manifest.json other_DE.dxf.manifest.json --sour
   `<name>.approved-1.manifest.json` and the summary names it.
 - Demo manifests are refused. The TMX quotes the drawing, so it is as private as the drawing (git ignores it here).
 
-CADlingua writes the TMX and does not load it into DeepL or use it by itself yet. Importing it into DeepL or a
-CAT tool has not been tried.
+CADlingua does not load the TMX into DeepL, and importing it into DeepL or a CAT tool has not been tried. When a new
+revision of the drawing arrives, use the manifest itself:
+
+```bash
+cadlingua plan_rev2.dxf --target DE --reuse plan_DE.dxf.manifest.json
+```
+
+- A label whose text was approved gets exactly that translation, corrections included. It is not sent to DeepL, its reason is
+  `approved` and the mark goes on to the new manifest, so the next revision can reuse that one.
+- It also settles short words the engine keeps for review (EJE, DE) and safety text, when you approved that same text. Labels
+  that need a look for another reason, such as format that moved, still ask for it.
+- The match is the whole text of the label. The same words can mean something else in another drawing: reuse related ones.
+- `--reuse` can be repeated. Two different approved translations of one text stop the run.
 
 ## Log everything that is read, and look for faults
 
