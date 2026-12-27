@@ -17,7 +17,7 @@ MAX_CHARACTERS = 500
 
 class ContextMixin:
     def _labels_by_container(self, inventory):
-        """{container: [(position, text)]} of the labels that will be translated, read before any is."""
+        """{container: [(position, text, language)]} of the labels that will be translated, read before any is."""
         found = defaultdict(list)
         if not (getattr(self, "config", {}) or {}).get("deepl_context"):
             return found
@@ -27,7 +27,7 @@ class ContextMixin:
             text = slot.visible(slot.read())
             position = text_position(slot.entity)
             if position and self._should_translate_text(text):
-                found[slot.container].append((position, text))
+                found[slot.container].append((position, text, self._detect_source_lang(text)))
         return found
 
     def _context_for(self, slot, text):
@@ -38,10 +38,9 @@ class ContextMixin:
             return None
         language, chosen, length = self._detect_source_lang(text), [], 0
         # A few more than needed: some are dropped below.
-        for _, other in nsmallest(4 * MAX_LABELS, labels, key=lambda label: dist(here, label[0])):
+        for _, other, other_language in nsmallest(4 * MAX_LABELS, labels, key=lambda label: dist(here, label[0])):
             if other == text or other in chosen or len(chosen) == MAX_LABELS:
                 continue
-            other_language = self._detect_source_lang(other)
             if language and other_language and language != other_language:
                 continue                        # the context has to be in the language of the text
             if length + len(other) > MAX_CHARACTERS:
