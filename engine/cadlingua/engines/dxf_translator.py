@@ -10,6 +10,8 @@ is kept, and German labels that would overflow their box are abbreviated or shru
 DWG input is converted through the ODA File Converter when it is installed locally.
 """
 from pathlib import Path
+from typing import NamedTuple
+
 import ezdxf
 import deepl
 
@@ -35,6 +37,15 @@ import logging
 import os
 
 logger = logging.getLogger(__name__)
+
+
+class LabelPlan(NamedTuple):
+    """What was decided about a label before anything is sent or written."""
+    record: LabelRecord
+    send: str | None = None         # the text for the translator; None: the record is already final
+    context: str | None = None
+    plain: str = ""
+    symbol_prefix: str = ""
 
 
 def _same_file(first: Path, second: Path) -> bool:
@@ -141,7 +152,12 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         self.inventory = inventory
         before_texts = inventory.texts()       # captured now: the slots read the live entities
         self._neighbours = self._labels_by_container(inventory)
-        records = [self._process_slot(slot) for slot in inventory]
+        # Decide about every label, translate each different text once, then write.
+        plans = [self._plan_slot(slot) for slot in inventory]
+        answers = self._translate_all((plan.send, plan.context) for plan in plans if plan.send is not None)
+        records = [plan.record if plan.send is None
+                   else self._write_slot(slot, plan, answers[plan.send, plan.context])
+                   for slot, plan in zip(inventory, plans)]
         self.records = records
         self.translated_count = sum(1 for r in records if r.action == "translated")
         self.skipped_count = sum(1 for r in records if r.action == "kept")
@@ -227,8 +243,8 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         ANON_OTHER: "anonymous_block",
     }
 
-    def _process_slot(self, slot):
-        """Decide and act on one label slot; return its manifest record (exactly one state)."""
+    def _plan_slot(self, slot):
+        """Decide about one label slot. Nothing is sent or written."""
         original = slot.read()
         record = LabelRecord(
             handle=slot.handle, container=slot.container, container_kind=slot.container_kind,
@@ -238,7 +254,7 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         if slot.kind == "opaque":
             # Text that cannot be read at all (proxy entity, table without its render block).
             record.state, record.reason = UNSUPPORTED, slot.note or "unreadable"
-            return record
+            return LabelPlan(record)
 
         plain = slot.visible(original)
         record.safety = is_safety_text(plain)
@@ -255,14 +271,14 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
 
         if slot.note == "gdt_frame":
             record.state, record.reason = PRESERVED, "gdt_frame"
-            return record
+            return LabelPlan(record)
         if not slot.writable:
             if translate or why in REVIEW_WHEN_KEPT or why in UNSUPPORTED_WHEN_KEPT:
                 record.state = UNSUPPORTED
                 record.reason = slot.note or self._UNSUPPORTED_REASONS.get(slot.container_kind, "not_writable")
             else:
                 record.state, record.reason = PRESERVED, why
-            return record
+            return LabelPlan(record)
         if not translate:
             record.action = "kept"
             if why in UNSUPPORTED_WHEN_KEPT:
@@ -272,12 +288,20 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             else:
                 record.state = PRESERVED
             record.reason = why
-            return record
+            return LabelPlan(record)
 
-        self._context = self._context_for(slot, plain)
+        return LabelPlan(record, plain if slot.kind == "mtext" else original,
+                         self._context_for(slot, plain), plain, symbol_prefix)
+
+    def _write_slot(self, slot, plan, answer):
+        """Check the answer for one label and write it; return its record (exactly one state)."""
+        record, plain = plan.record, plan.plain
+        original = record.original
         try:
+            if isinstance(answer, Exception):
+                raise answer
             if slot.kind == "mtext":
-                result_text = symbol_prefix + self._translate_string(plain)
+                result_text = plan.symbol_prefix + answer
                 # apply industrial-German abbreviations if translation length expansion is
                 # likely to overflow the box. Apply BEFORE _preserve_mtext_format so format
                 # codes still wrap correctly.
@@ -289,7 +313,7 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
                 final = self._preserve_mtext_format(original, plain, result_text)
             else:
                 result_text = None
-                final = self._translate_string(original)
+                final = answer
         except Exception as e:
             logger.error(f"Translation error for {slot.entity_type}: {e}")
             record.action = "failed"

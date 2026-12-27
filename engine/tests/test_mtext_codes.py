@@ -136,8 +136,8 @@ def test_a_column_break_separates_the_lines_and_stays_in_place():
                 "Linea 1\\PLinea 2\\NLinea 3\\PLinea 4",
                 "\\fArial|b1;TITULO\\N\\fArial|b0;Texto de la segunda columna"]
     manifest, translator, saved = run(contents)
-    assert translator.sent == ["Linea uno\nLinea dos", "Linea 1\nLinea 2\nLinea 3\nLinea 4",
-                               "TITULO\nTexto de la segunda columna"], translator.sent
+    assert sorted(translator.sent) == ["Linea 1\nLinea 2\nLinea 3\nLinea 4", "Linea uno\nLinea dos",
+                                       "TITULO\nTexto de la segunda columna"], translator.sent
     assert saved == ["[DE] Linea uno\\N[DE] Linea dos",
                      "[DE] Linea 1\\P[DE] Linea 2\\N[DE] Linea 3\\P[DE] Linea 4",
                      "\\fArial|b1;[DE] TITULO\\N\\fArial|b0;[DE] Texto de la segunda columna"], saved
@@ -165,7 +165,8 @@ def test_a_break_before_or_after_the_text_stays_where_it_was():
                 "\\N\\fArial|b1;TITULO\\N\\fArial|b0;Texto de la columna\\N",    # edges and one inside
                 "Linea uno\\P{\\C1; }"]                                          # a blank after the break
     manifest, translator, saved = run(contents)
-    assert translator.sent == ["Linea uno"] * 5 + ["TITULO\nTexto de la columna", "Linea uno"], translator.sent
+    # The same text on six labels is sent once.
+    assert sorted(translator.sent) == ["Linea uno", "TITULO\nTexto de la columna"], translator.sent
     assert saved == ["\\N[DE] Linea uno", "[DE] Linea uno\\N", "\\P[DE] Linea uno", "[DE] Linea uno\\P",
                      "\\X[DE] Linea uno",
                      "\\N\\fArial|b1;[DE] TITULO\\N\\fArial|b0;[DE] Texto de la columna\\N",

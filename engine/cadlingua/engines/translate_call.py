@@ -1,8 +1,23 @@
-"""The call to the translator for one string: language and glossary, fixed short answers, and
-the number-with-unit tokens shielded from the translator and put back afterwards."""
+"""The calls to the translator: language and glossary, fixed short answers, the number-with-unit
+tokens shielded from the translator and put back afterwards, and each different text sent once,
+many texts per call."""
+import json
+import logging
 import re
 
+import deepl
+
+from ..deepl_client import translate_batch
 from ..postconditions import UNIT_TOKEN_RX
+
+logger = logging.getLogger(__name__)
+
+# DeepL takes at most 50 texts and 128 KiB per request; the size leaves room for the parameters.
+MAX_BATCH_TEXTS = 50
+MAX_BATCH_BYTES = 100_000
+# Errors that are not about a text: sending the texts of the batch one by one would only repeat them.
+SERVICE_ERRORS = (deepl.AuthorizationException, deepl.QuotaExceededException,
+                  deepl.TooManyRequestsException, deepl.ConnectionException)
 
 
 class TranslateCallMixin:
@@ -10,7 +25,7 @@ class TranslateCallMixin:
     # (postconditions.py) so what is protected and what is checked afterwards is one regex.
     PROTECTED_TOKEN_RX = UNIT_TOKEN_RX
 
-    def _translation_kwargs(self, text):
+    def _translation_kwargs(self, text, context=None):
         config = getattr(self, "config", {}) or {}
         target_lang = str(config.get("target_lang", "EN-GB")).upper()
         source_lang = self._detect_source_lang(text)
@@ -27,29 +42,79 @@ class TranslateCallMixin:
         if glossary_id:
             kwargs["glossary"] = glossary_id
 
-        context = getattr(self, "_context", None)
         if context:
             kwargs["context"] = context
 
         return kwargs
 
-    def _translate_string(self, text):
+    def _direct_answer(self, text):
         # Short-word direct override (DeepL won't translate
         # ambiguous codes like "DE" alone under source=auto).
         config = getattr(self, "config", {}) or {}
         target_prefix = str(config.get("target_lang", "EN-GB")).upper().split("-")[0]
-        direct_table = self._merged_short_direct_translations()
-        direct = direct_table.get((text.strip().upper(), target_prefix))
-        if direct is not None:
-            return direct
+        return self._merged_short_direct_translations().get((text.strip().upper(), target_prefix))
 
-        protected_text, protected_tokens = self._protect_translation_tokens(text)
-        kwargs = self._translation_kwargs(text)
-        if protected_tokens:
-            kwargs["tag_handling"] = "xml"
-            kwargs["ignore_tags"] = ["x"]
-        result = self.translator.translate_text(protected_text, **kwargs)
-        return self._restore_translation_tokens(result.text, protected_tokens)
+    def _translate_string(self, text):
+        answer = self._translate_all([(text, None)])[(text, None)]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def _translate_all(self, wanted):
+        """{(text, context): translation, or the exception that prevented it}.
+
+        A text that is on many labels is sent once. Texts that need the same parameters share a call.
+        """
+        answers, groups = {}, {}
+        for key in dict.fromkeys(wanted):
+            text, context = key
+            direct = self._direct_answer(text)
+            if direct is not None:
+                answers[key] = direct
+                continue
+            protected_text, tokens = self._protect_translation_tokens(text)
+            kwargs = self._translation_kwargs(text, context)
+            if tokens:
+                kwargs["tag_handling"] = "xml"
+                kwargs["ignore_tags"] = ["x"]
+            _, requests = groups.setdefault(json.dumps(kwargs, sort_keys=True), (kwargs, []))
+            requests.append((key, protected_text, tokens))
+        for kwargs, requests in groups.values():
+            for batch in self._batches(requests, kwargs):
+                self._translate_batch(batch, kwargs, answers)
+        return answers
+
+    @staticmethod
+    def _batches(requests, kwargs):
+        """Split into calls within the limits. A text over the size limit goes alone."""
+        fixed = len(json.dumps(kwargs))
+        batch, size = [], fixed
+        for request in requests:
+            length = len(json.dumps(request[1])) + 2
+            if batch and (len(batch) == MAX_BATCH_TEXTS or size + length > MAX_BATCH_BYTES):
+                yield batch
+                batch, size = [], fixed
+            batch.append(request)
+            size += length
+        if batch:
+            yield batch
+
+    def _translate_batch(self, batch, kwargs, answers):
+        try:
+            results = translate_batch(self.translator, [text for _, text, _ in batch], **kwargs)
+            if len(results) != len(batch):
+                raise ValueError(f"{len(results)} translations for {len(batch)} texts")
+        except Exception as error:
+            if len(batch) > 1 and not isinstance(error, SERVICE_ERRORS):
+                # One text the service rejects must not cost the others of its call.
+                logger.warning(f"A call with {len(batch)} texts failed, sending them one by one: {error}")
+                for request in batch:
+                    self._translate_batch([request], kwargs, answers)
+            else:
+                answers.update((key, error) for key, _, _ in batch)
+            return
+        for (key, _, tokens), result in zip(batch, results):
+            answers[key] = self._restore_translation_tokens(result.text, tokens)
 
     def _protect_translation_tokens(self, text):
         # When tag_handling='xml' is enabled in
