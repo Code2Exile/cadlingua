@@ -4,6 +4,7 @@
   "source_lang": "auto",
   "target_lang": "DE",
   "use_glossaries": true,
+  "deepl_context": false,
   "glossary_ids": {},
   "domain_pack": "",
   "short_translatable_words": [],

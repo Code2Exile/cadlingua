@@ -32,6 +32,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--source", default=None, help="Source language, e.g. ES, EN, or auto")
     parser.add_argument("--target", default=None, help="Target language, e.g. DE, FR, EN-GB (default: config, else DE)")
     parser.add_argument("--no-glossaries", action="store_true", help="Do not create/use DeepL glossaries")
+    parser.add_argument("--context", action="store_true",
+                        help="Send DeepL the nearest labels as context with each one (not billed)")
     parser.add_argument("--keep-proxy", action="store_true", help="Keep HTTP proxy environment variables")
     parser.add_argument("--verbose", action="store_true", help="Verbose logs")
     return parser
@@ -57,6 +59,7 @@ def main(argv: list[str] | None = None) -> int:
             source_lang=args.source,
             target_lang=args.target,
             use_glossaries=not args.no_glossaries,
+            deepl_context=args.context or None,      # not given: the config file decides
             clear_proxy=not args.keep_proxy,
             demo=demo,
         )

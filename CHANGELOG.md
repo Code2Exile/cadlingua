@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format follows
 - `cadlingua-review approve` marks labels of a manifest as approved by a person, and `cadlingua-review tmx` exports the
   approved ones as TMX 1.4. A new run no longer loses them: the manifest it replaces is kept as
   `<name>.approved-<n>.manifest.json`.
+- `cadlingua --context` (config `deepl_context`) sends the nearest labels to DeepL as context. Off by default.
 - `cadlingua-log write` logs every label (text, position, format, sizes) and every dimension (kind, measured value, unit,
   tolerance, whether the number written agrees) as JSON Lines. `cadlingua-log analyze` looks for faults in it and
   compares two runs.

@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from hashlib import blake2b
 from typing import Any, Iterator
 
+from ezdxf import DXFError
 from ezdxf.lldxf.tagwriter import TagCollector
 
 from .mtext import count_stacks, mtext_plain
@@ -347,3 +348,24 @@ def _tags(entity):
         return TagCollector.dxftags(entity)
     except Exception:
         return None
+
+
+def attribute(entity, name: str) -> Any:
+    """A DXF attribute, or None: ezdxf raises for the ones the entity type does not have."""
+    try:
+        return entity.dxf.get(name, None)
+    except (DXFError, AttributeError):
+        return None
+
+
+def text_position(entity) -> list[float] | None:
+    """Where the text is, in the coordinates of its container."""
+    point = None
+    if entity.dxftype() in ("TEXT", "ATTRIB", "ATTDEF") and (attribute(entity, "halign") or attribute(entity, "valign")):
+        point = attribute(entity, "align_point")        # aligned text: `insert` is only a cache
+    if point is None:
+        point = attribute(entity, "text_midpoint" if entity.dxftype() in DIMENSION_TYPES else "insert")
+    if point is None:
+        mtext = getattr(getattr(entity, "context", None), "mtext", None)
+        point = getattr(mtext, "insert", None)
+    return [round(float(value), 4) for value in tuple(point)[:2]] if point is not None else None

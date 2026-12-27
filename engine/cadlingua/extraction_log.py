@@ -27,7 +27,7 @@ from ezdxf import units
 
 from . import __version__
 from .dimensions import measured, readable, written_sizes
-from .inventory import ANON_DIMENSION, DIMENSION_TYPES, Inventory
+from .inventory import ANON_DIMENSION, DIMENSION_TYPES, Inventory, attribute, text_position
 from .manifest import SCHEMA as MANIFEST_SCHEMA
 from .manifest import sha256_of
 from .mtext import tokenize_mtext
@@ -43,30 +43,9 @@ class LogError(ValueError):
     """Something the user has to fix; the message is the whole output."""
 
 
-def _attribute(entity, name: str) -> Any:
-    """A DXF attribute, or None: ezdxf raises for the ones the entity type does not have."""
-    try:
-        return entity.dxf.get(name, None)
-    except (ezdxf.DXFError, AttributeError):
-        return None
-
-
-def _point(entity) -> list[float] | None:
-    """Where the text is, in the coordinates of its container."""
-    point = None
-    if entity.dxftype() in ("TEXT", "ATTRIB", "ATTDEF") and (_attribute(entity, "halign") or _attribute(entity, "valign")):
-        point = _attribute(entity, "align_point")        # aligned text: `insert` is only a cache
-    if point is None:
-        point = _attribute(entity, "text_midpoint" if entity.dxftype() in DIMENSION_TYPES else "insert")
-    if point is None:
-        mtext = getattr(getattr(entity, "context", None), "mtext", None)
-        point = getattr(mtext, "insert", None)
-    return [round(float(value), 4) for value in tuple(point)[:2]] if point is not None else None
-
-
 def _format(slot, raw: str, fonts: dict[str, str]) -> dict[str, Any]:
-    found = {name: _attribute(slot.entity, name) for name in ("style", "height", "width", "rotation", "color")}
-    found["height"] = _attribute(slot.entity, "char_height") or found["height"]
+    found = {name: attribute(slot.entity, name) for name in ("style", "height", "width", "rotation", "color")}
+    found["height"] = attribute(slot.entity, "char_height") or found["height"]
     found["font"] = fonts.get(str(found["style"]).lower())
     if slot.kind == "mtext":
         # The codes that say how it looks (\\H, \\C, \\f, \\S...), each one once.
@@ -93,8 +72,8 @@ def read_drawing(path: str | Path, manifests: dict[str, dict[str, Any]] | None =
         raw = slot.read()
         text = readable(slot.visible(raw))
         row = {"type": "label", "drawing": drawing, "handle": slot.handle, "field": slot.field,
-               "entity": slot.entity_type, "container": slot.container, "layer": _attribute(slot.entity, "layer"),
-               "at": _point(slot.entity), "raw": raw, "text": text}
+               "entity": slot.entity_type, "container": slot.container, "layer": attribute(slot.entity, "layer"),
+               "at": text_position(slot.entity), "raw": raw, "text": text}
         if row["raw"] == text:
             del row["raw"]                          # said once
         looks = _format(slot, raw or "", fonts)
@@ -114,13 +93,13 @@ def read_drawing(path: str | Path, manifests: dict[str, dict[str, Any]] | None =
     names = {layout.block_record.dxf.name: f"layout:{layout.name}" for layout in doc.layouts}
     dimensions = [{"type": "dimension", "drawing": drawing, "handle": str(entity.dxf.handle),
                    "container": names.get(block.name, f"block:{block.name}"),
-                   "layer": entity.dxf.get("layer", "0"), "at": _point(entity), **measured(entity, unit)}
+                   "layer": entity.dxf.get("layer", "0"), "at": text_position(entity), **measured(entity, unit)}
                   for block in doc.blocks for entity in block if entity.dxftype() in DIMENSION_TYPES]
     head = {"type": "drawing", "schema": SCHEMA, "engine_version": __version__, "drawing": drawing,
             "file": path.name, "unit": unit, "labels": len(labels), "dimensions": len(dimensions)}
     if manifest:
         head.update(target_lang=manifest.get("target_lang"), demo=bool(manifest.get("demo")),
-                    delivery=manifest.get("delivery"), manifest_engine=manifest.get("engine_version"))
+                    delivery=manifest.get("delivery"), deepl_context=bool(manifest.get("deepl_context")), manifest_engine=manifest.get("engine_version"))
     return [head, *labels, *dimensions]
 
 
