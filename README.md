@@ -214,7 +214,8 @@ same rule as `--require-complete`. The drawing is still the body of that answer,
 Read that header to tell it from an error: `curl -f` drops the body of a 409. The upload page has it as a checkbox, which downloads
 the ZIP below and says in red when the translation is not complete.
 
-`POST /api/translate?manifest=zip` returns a ZIP with the drawing and its manifest. The older
+`POST /api/translate?manifest=zip` returns a ZIP with the drawing and its manifest; `?manifest=review` adds the Excel sheet to
+review, and the form field `review` takes it back filled in (`X-Reused-Approvals` counts the labels that used it). The older
 headers (`X-Translated-Count`, `X-Skipped-Count`, `X-Failed-Count`, `X-Anon-Block-Count`,
 `X-Gdt-Lossy-Count`, `X-Proxy-Entity-Count`, `X-Any-Silent-Risk`) are still sent; `X-Completeness`
 is gone, because it left out everything that was skipped and read 1.0 for an empty drawing.
@@ -243,12 +244,14 @@ The easy way is an Excel sheet, with one row per different text and what needs a
 
 ```bash
 cadlingua-review sheet plan_DE.dxf.manifest.json                               # writes plan_DE.dxf.review.xlsx
-cadlingua-review approve plan_DE.dxf.manifest.json --sheet plan_DE.dxf.review.xlsx --by "Your name"
-cadlingua plan.dxf --target DE -o plan_DE.dxf --reuse plan_DE.dxf.manifest.json    # the drawing with your corrections
+cadlingua plan.dxf --target DE -o plan_DE.dxf --reuse plan_DE.dxf.review.xlsx     # the drawing with your corrections
 ```
 
-Between the first command and the second, open the sheet, write `yes` in the rows you approve, and correct the translation
+Between the two commands, open the sheet, write `yes` in the rows you approve, and correct the translation
 where it is wrong. Rows without `yes` are not approved, and a mistake in one row stops all of them and says which row it is.
+The web app does the same without a terminal: tick the box for the Excel sheet, fill it in, and upload it with the original drawing.
+To keep your name and the date in the manifest, or to export a TMX, record the sheet there:
+`cadlingua-review approve plan_DE.dxf.manifest.json --sheet plan_DE.dxf.review.xlsx --by "Your name"`.
 If the sheet says to look at the drawing, do it: an approval settles the text, not a format that moved.
 
 The same, label by label:

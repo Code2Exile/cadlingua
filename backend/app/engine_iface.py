@@ -29,6 +29,7 @@ class TranslatorEngine(Protocol):
         *,
         target_lang: str,
         glossary_id: str | None = None,
+        approved: dict | None = None,
     ) -> dict: ...
 
 
@@ -51,9 +52,11 @@ class LocalMockEngine:
         *,
         target_lang: str,
         glossary_id: str | None = None,
+        approved: dict | None = None,
     ) -> dict:
         # Record the per-call routing — proves no state bleeds from one call to the next.
-        self.calls.append({"target_lang": target_lang, "glossary_id": glossary_id})
+        self.calls.append({"target_lang": target_lang, "glossary_id": glossary_id,
+                           **({"approved": approved} if approved else {})})
         try:
             raw = Path(in_path).read_text(errors="ignore")
         except Exception:
@@ -102,11 +105,14 @@ class RealEngineAdapter:
         *,
         target_lang: str,
         glossary_id: str | None = None,
+        approved: dict | None = None,
     ) -> dict:
         cfg = dict(self._base)
         cfg["target_lang"] = target_lang
         if glossary_id:
             cfg["glossary_id"] = glossary_id
+        if approved:
+            cfg["approved_translations"] = approved
         translator = self._cls(cfg)
         if self.demo:
             translator.translator = self._demo_cls()
@@ -194,6 +200,8 @@ def report_headers(counters: dict) -> dict[str, str]:
         counts = manifest["counts"]
         headers.update({name: str(counts.get(key, 0)) for name, key in _STATE_HEADERS})
         headers["X-Coverage"] = manifest["coverage"]
+        if manifest.get("reused_approvals"):
+            headers["X-Reused-Approvals"] = str(manifest["reused_approvals"])
         validation = manifest.get("validation") or {}
         headers["X-Validation"] = validation.get("status", "not_run")
         attention = manifest["coverage"] not in ("complete", "no_labels")
@@ -239,8 +247,20 @@ def public_manifest(manifest: dict | None, *, upload_name: str, download_name: s
     return scrub(clean)
 
 
-def manifest_bundle(out_path: Path, manifest: dict | None, stem: str) -> Path:
-    """ZIP with the translated drawing and its manifest, for `POST /api/translate?manifest=zip`."""
+def approvals_from_sheet(path: Path, upload_name: str, target_lang: str, *, demo: bool) -> dict:
+    """What a person approved in an uploaded review sheet; a problem in it is a 400 that names the row."""
+    from cadlingua.review import ReviewError, load_approvals
+    try:
+        return load_approvals([path], target_lang, allow_demo=demo)
+    except ReviewError as exc:
+        from fastapi import HTTPException
+        raise HTTPException(400, str(exc).replace(str(path), Path(upload_name).name or "sheet")) from exc
+
+
+def manifest_bundle(out_path: Path, manifest: dict | None, stem: str, *, sheet: bool = False) -> Path:
+    """ZIP with the translated drawing and its manifest, for `POST /api/translate?manifest=zip`.
+
+    With `sheet` (`?manifest=review`) it also holds the Excel sheet to review the translations."""
     import json
     import zipfile
     bundle = Path(out_path).with_suffix(".zip")
@@ -248,6 +268,11 @@ def manifest_bundle(out_path: Path, manifest: dict | None, stem: str) -> Path:
         archive.write(out_path, f"{stem}.dxf")
         archive.writestr(f"{stem}.dxf.manifest.json",
                          json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+        if sheet and manifest:
+            from cadlingua.review_sheet import write_sheet
+            page = bundle.with_suffix(".review.xlsx")
+            write_sheet(page, manifest)
+            archive.write(page, f"{stem}.review.xlsx")
     return bundle
 
 
