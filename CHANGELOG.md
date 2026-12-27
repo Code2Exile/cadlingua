@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
 - `cadlingua-review approve` marks labels of a manifest as approved by a person, and `cadlingua-review tmx` exports the
   approved ones as TMX 1.4. A new run no longer loses them: the manifest it replaces is kept as
   `<name>.approved-<n>.manifest.json`.
+- `cadlingua-review sheet` writes the labels to review as an Excel sheet, one row per different text, and
+  `cadlingua-review approve --sheet` reads the rows marked `yes`, corrections included. New dependency: openpyxl.
 - `cadlingua --reuse <manifest>` takes the translations a person approved in an earlier run instead of asking DeepL, for a new
   revision of a drawing. The labels carry the approval into the new manifest.
 - `cadlingua --context` (config `deepl_context`) sends the nearest labels to DeepL as context. Off by default.

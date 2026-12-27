@@ -52,7 +52,8 @@ Authors, under the SIL Open Font License 1.1. See src/dfs/data/fonts/.
 
 Installed from PyPI via `requirements.txt`, each under its own license: ezdxf (MIT),
 deepl (MIT), FastAPI (MIT), Uvicorn (BSD-3-Clause), python-multipart (Apache-2.0),
-httpx (BSD-3-Clause), langdetect (package metadata says both MIT and Apache-2.0).
+httpx (BSD-3-Clause), langdetect (package metadata says both MIT and Apache-2.0),
+openpyxl (MIT).
 
 Pulled in by `uvicorn[standard]` and FastAPI: httptools (MIT), websockets (BSD-3-Clause),
 watchfiles (MIT), python-dotenv (BSD-3-Clause), PyYAML (MIT), uvloop (MIT or Apache-2.0, not on
