@@ -219,6 +219,20 @@ headers (`X-Translated-Count`, `X-Skipped-Count`, `X-Failed-Count`, `X-Anon-Bloc
 `X-Gdt-Lossy-Count`, `X-Proxy-Entity-Count`, `X-Any-Silent-Risk`) are still sent; `X-Completeness`
 is gone, because it left out everything that was skipped and read 1.0 for an empty drawing.
 
+## Give DeepL context
+
+A label is sent on its own, and a short one can be ambiguous: PLANTA is a storey, a factory or a plant. With `--context` (or
+`"deepl_context": true` in the config file) each label travels with up to 8 of the nearest labels of the same layout or
+block. DeepL uses them to choose the translation, does not translate them and, by its documentation, does not bill them.
+
+```bash
+cadlingua plan.dxf --target DE --context
+```
+
+Only labels that are sent to be translated anyway are used as context. It is off by default: it has not been measured with a
+real key whether it improves drawings, and the same word can now get two translations in two places. To find out with yours,
+translate a drawing with and without it, log both with `cadlingua-log write` and compare with `cadlingua-log analyze --before`.
+
 ## Approve translations and reuse them (TMX)
 
 `translated` means a machine did it. `cadlingua-review` records which translations a person approved, and writes only

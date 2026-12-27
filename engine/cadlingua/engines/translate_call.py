@@ -27,6 +27,10 @@ class TranslateCallMixin:
         if glossary_id:
             kwargs["glossary"] = glossary_id
 
+        context = getattr(self, "_context", None)
+        if context:
+            kwargs["context"] = context
+
         return kwargs
 
     def _translate_string(self, text):

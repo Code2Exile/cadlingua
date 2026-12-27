@@ -193,6 +193,7 @@ def prepare_config(
     source_lang: str | None = None,
     target_lang: str | None = None,
     use_glossaries: bool | None = None,
+    deepl_context: bool | None = None,
     clear_proxy: bool | None = None,
     demo: bool = False,
 ) -> dict[str, Any]:
@@ -223,6 +224,9 @@ def prepare_config(
 
     if use_glossaries is not None:
         config["use_glossaries"] = use_glossaries
+
+    if deepl_context is not None:
+        config["deepl_context"] = deepl_context
 
     if clear_proxy is not None:
         config["clear_proxy_env"] = clear_proxy

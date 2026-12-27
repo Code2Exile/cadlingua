@@ -25,6 +25,7 @@ from ..mtext import count_stacks, format_displaced
 from ..postconditions import DeliveryRejected, label_problem, rejection_message, validate
 from ..telemetry import is_safety_text
 from .classify import ClassifyMixin
+from .context import ContextMixin
 from .dwg import DwgMixin
 from .mtext_format import MTextFormatMixin
 from .overflow import OverflowMixin
@@ -46,7 +47,7 @@ def _same_file(first: Path, second: Path) -> bool:
     return os.path.normcase(os.path.realpath(first)) == os.path.normcase(os.path.realpath(second))
 
 class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
-                       ClassifyMixin, TranslateCallMixin):
+                       ClassifyMixin, ContextMixin, TranslateCallMixin):
     """The engine: walk the drawing once, decide and act on every label, check, deliver.
 
     The rules it applies and the helpers it uses live in the mixins, one concern each:
@@ -139,6 +140,7 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
         inventory = Inventory(doc, signatures=True)
         self.inventory = inventory
         before_texts = inventory.texts()       # captured now: the slots read the live entities
+        self._neighbours = self._labels_by_container(inventory)
         records = [self._process_slot(slot) for slot in inventory]
         self.records = records
         self.translated_count = sum(1 for r in records if r.action == "translated")
@@ -195,6 +197,8 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             engine_version=ENGINE_VERSION, validation=validation, delivered=delivered,
             input_sha256=input_sha256,
         )
+        if cfg.get("deepl_context"):
+            self.manifest["deepl_context"] = True
         if not delivered:
             self.manifest["rejected_output"] = str(rejected_copy)
             message = rejection_message(validation)
@@ -270,6 +274,7 @@ class DWGDXFTranslator(RulesMixin, DwgMixin, OverflowMixin, MTextFormatMixin,
             record.reason = why
             return record
 
+        self._context = self._context_for(slot, plain)
         try:
             if slot.kind == "mtext":
                 result_text = symbol_prefix + self._translate_string(plain)
