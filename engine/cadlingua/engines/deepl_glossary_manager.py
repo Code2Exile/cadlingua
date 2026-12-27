@@ -125,14 +125,14 @@ class DeepLGlossaryManager:
             else:
                 self.technical_glossaries[lang_pair] = dict(new_terms)
 
-            if lang_pair in self.glossary_cache:
-                glossary_id = self.glossary_cache[lang_pair]
-                try:
-                    self.translator.delete_glossary(glossary_id)
+            # By name, not from the cache: the cache is empty in a new process, and the glossary an
+            # earlier one created would be found again and kept with its old terms.
+            glossary_name = f"{self.name_prefix}{lang_pair}_Technical"
+            for glossary in self.translator.list_glossaries():
+                if glossary.name == glossary_name:
+                    self.translator.delete_glossary(glossary.glossary_id)
                     logger.info(f"Deleted old glossary for {lang_pair}")
-                except Exception:
-                    pass
-                del self.glossary_cache[lang_pair]
+            self.glossary_cache.pop(lang_pair, None)
 
             source, target = lang_pair.split('-')
             glossary_id = self.get_or_create_glossary(source, target)

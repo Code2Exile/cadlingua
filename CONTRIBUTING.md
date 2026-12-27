@@ -8,7 +8,7 @@ pull requests are the most useful contributions.
 1. Run the offline suite. It needs no DeepL key and no network:
 
    ```bash
-   pip install -r requirements-dev.txt     # once: this checkout as an editable package (with the web extra) plus pytest
+   pip install -r requirements-dev.txt     # once: this checkout as an editable package (with the web extra), pytest and pytest-cov
    python run_tests.py                     # every test file must pass: "N/N test files passed"
    ```
 
@@ -17,7 +17,8 @@ pull requests are the most useful contributions.
 
 2. Add a test next to the code you change (`engine/tests/`, `backend/tests/`).
    Write plain `test_*` functions that `assert`; pytest collects them (`python -m pytest path/to/test_file.py`
-   runs one file) and `run_tests.py` runs pytest plus the whole-run checks.
+   runs one file) and `run_tests.py` runs pytest plus the whole-run checks. It fails if the coverage of the pytest run drops under
+   the minimum in `pyproject.toml` (`fail_under`).
    Continuous integration (`.github/workflows/ci.yml`) runs that suite on Python 3.12 and 3.13, `scrub_check.py` and gitleaks on every pull request.
 3. Keep one change per pull request and explain what it fixes and how you checked it.
 

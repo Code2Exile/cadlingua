@@ -5,3 +5,4 @@
 # (configured in pyproject.toml) and the whole-run checks.
 -e .[web]
 pytest==9.1.1
+pytest-cov==7.1.0

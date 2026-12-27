@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .demo import NOTE as DEMO_NOTE, demo_enabled
 from .keycheck import key_problem
+from .manifest import is_settled
 from .runtime import configure_logging, output_path_for, prepare_config, translate_file
 
 
@@ -88,8 +89,8 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_REJECTED
     if not summary["ok"] and summary.get("error"):
         print(f"ERROR: {summary['error']}", file=sys.stderr)
-    if summary["ok"] and args.require_complete and not (
-            summary.get("coverage") in ("complete", "no_labels") and summary.get("validation") == "passed"):
+    if summary["ok"] and args.require_complete and not is_settled(
+            summary.get("coverage"), summary.get("validation")):
         # The drawing is there and the manifest says what is open; an unattended run must not
         # take it for a finished translation.
         print(f"ERROR: --require-complete: the drawing was delivered but is not complete "

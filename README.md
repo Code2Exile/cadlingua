@@ -209,6 +209,11 @@ that is not a language code (`EN` and `PT` need a region), 403 for a request fro
 is not a DXF, 413 for an upload over the limit, 422 when a check before delivery failed, and 502 when the translator
 failed for every label (nothing is written).
 
+With the form field `require_complete=true`, a drawing that is delivered but not settled answers **409** instead of 200, by the
+same rule as `--require-complete`. The drawing is still the body of that answer, and `X-Require-Complete` is `met` or `not_met`.
+Read that header to tell it from an error: `curl -f` drops the body of a 409. The upload page has it as a checkbox, which downloads
+the ZIP below and says in red when the translation is not complete.
+
 `POST /api/translate?manifest=zip` returns a ZIP with the drawing and its manifest. The older
 headers (`X-Translated-Count`, `X-Skipped-Count`, `X-Failed-Count`, `X-Anon-Block-Count`,
 `X-Gdt-Lossy-Count`, `X-Proxy-Entity-Count`, `X-Any-Silent-Risk`) are still sent; `X-Completeness`
@@ -313,12 +318,13 @@ terminology and `glossary_active` is `false` in the summary.
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt     # this checkout as an editable package, with the web extra, plus pytest
+pip install -r requirements-dev.txt     # this checkout as an editable package, with the web extra, plus pytest and pytest-cov
 python run_tests.py                     # all the offline tests, no key and no network needed
 ```
 
 `run_tests.py` runs pytest and then four whole-run checks (fuzzed drawings, a dry run over the
-corpora, the demo corpus, a secret-shape scan). One file at a time:
+corpora, the demo corpus, a secret-shape scan). It also fails if the coverage of the pytest run
+drops under the minimum in `pyproject.toml`. One file at a time:
 `python -m pytest engine/tests/test_inventory.py`, or just `python engine/tests/test_inventory.py`.
 
 ## Project layout
