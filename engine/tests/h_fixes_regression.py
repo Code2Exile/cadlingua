@@ -61,16 +61,19 @@ class FailingTranslator:
 
 
 class PartiallyFailingTranslator:
-    """Fails first N calls, succeeds the rest — simulates transient outage."""
+    """Fails the first N texts every time they are sent, translates the rest — a partial outage."""
 
     def __init__(self, fail_n: int = 2) -> None:
         self.calls = 0
         self.fail_n = fail_n
+        self.failing = []
 
     def translate_text(self, text, target_lang="DE", **kwargs):
         self.calls += 1
-        if self.calls <= self.fail_n:
-            raise RuntimeError(f"simulated transient failure #{self.calls}")
+        if text not in self.failing and len(self.failing) < self.fail_n:
+            self.failing.append(text)
+        if text in self.failing:
+            raise RuntimeError(f"simulated failure of {text!r}")
         if isinstance(text, list):
             return [_MockResult(f"[{target_lang}] {t}") for t in text]
         return _MockResult(f"[{target_lang}] {text}")

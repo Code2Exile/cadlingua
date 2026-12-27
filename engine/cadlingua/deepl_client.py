@@ -27,3 +27,10 @@ def make_client(api_key: str | None):
     if bundle:
         return _CLIENT_CLS(api_key, verify_ssl=bundle)
     return _CLIENT_CLS(api_key)
+
+
+def translate_batch(translator, texts, **kwargs):
+    """The answers for `texts`, in order: one call to DeepL. A stand-in translator gets one text at a time."""
+    if isinstance(translator, _CLIENT_CLS):
+        return translator.translate_text(texts, **kwargs)
+    return [translator.translate_text(text, **kwargs) for text in texts]

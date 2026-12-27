@@ -135,12 +135,17 @@ def _move_line(engine) -> None:
     line.dxf.end = (100, 5)
 
 
-def _rejected(tamper):
+def _rejected(tamper, before_reading=False):
     tmp = tempfile.TemporaryDirectory()
     src, out = Path(tmp.name) / "i.dxf", Path(tmp.name) / "o.dxf"
     _drawing(src)
     engine = make_engine()
-    engine.translator = _Tamperer(engine, tamper)
+    if before_reading:
+        # After the drawing's texts are captured, before the engine reads the labels one by one.
+        neighbours = engine._labels_by_container
+        engine._labels_by_container = lambda inventory: (tamper(engine), neighbours(inventory))[1]
+    else:
+        engine.translator = _Tamperer(engine, tamper)
     try:
         engine.translate_document(src, out)
     except DeliveryRejected as exc:
@@ -148,8 +153,19 @@ def _rejected(tamper):
     raise AssertionError("the validator did not jump: the drawing was delivered")
 
 
+def test_validator_jumps_when_a_dimension_is_touched_while_translating():
+    tmp, out, _, exc = _rejected(_touch_dimension)
+    with tmp:
+        # The engine had already read the label, so its own record says "R5".
+        label = next(l for l in exc.manifest["labels"] if l["original"] == "R5")
+        assert exc.manifest["delivery"] == "rejected" and not out.exists() and label["final"] == "R5"
+        hits = [v for v in exc.manifest["validation"]["violations"] if v.get("handle") == label["handle"]]
+        assert {v["check"] for v in hits} == {"inventory_complete", "protected_tokens"}, hits
+        assert any("the drawing has 'R6'" in v["detail"] for v in hits), hits
+
+
 def test_validator_jumps_when_a_dimension_is_touched():
-    tmp, out, engine, exc = _rejected(_touch_dimension)
+    tmp, out, engine, exc = _rejected(_touch_dimension, before_reading=True)
     with tmp:
         manifest = exc.manifest
         assert manifest is engine.manifest and manifest["delivery"] == "rejected"
@@ -510,6 +526,7 @@ if __name__ == "__main__":
     tests = [test_clean_runs_pass_every_check, test_a_bad_answer_costs_one_label_not_the_drawing,
              test_entities_that_cannot_be_fingerprinted_are_not_a_plain_pass,
              test_characters_outside_the_code_page_are_not_a_mismatch,
+             test_validator_jumps_when_a_dimension_is_touched_while_translating,
              test_validator_jumps_when_a_dimension_is_touched, test_validator_jumps_when_geometry_moves,
              test_validator_jumps_when_the_saved_file_differs,
              test_validator_jumps_when_the_saved_file_has_other_geometry_or_tables,

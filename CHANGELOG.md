@@ -18,6 +18,11 @@ All notable changes to this project are documented here. The format follows
   tolerance, whether the number written agrees) as JSON Lines. `cadlingua-log analyze` looks for faults in it and
   compares two runs.
 
+### Changed
+- Each different text is sent to DeepL once, up to 50 per call, instead of one call per label. A drawing with 3000 labels
+  and 100 different texts needed 3000 calls and now needs a handful, and the repeated characters are no longer sent. If
+  DeepL rejects a call because of a text, its texts are sent one by one, so a bad text costs only its own labels.
+
 ### Fixed
 - `DeepLGlossaryManager.update_glossary_terms` replaces a glossary created by an earlier run. It only deleted the one
   in its own cache, so in a new process it kept the old glossary and still answered that it had been updated.

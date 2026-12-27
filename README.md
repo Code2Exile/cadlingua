@@ -230,7 +230,8 @@ cadlingua plan.dxf --target DE --context
 ```
 
 Only labels that are sent to be translated anyway are used as context. It is off by default: it has not been measured with a
-real key whether it improves drawings, and the same word can now get two translations in two places. To find out with yours,
+real key whether it improves drawings, and the same word can now get two translations in two places. It is also slower:
+without it each different text is sent once, up to 50 per call; with it nearly every label needs its own call. To find out with yours,
 translate a drawing with and without it, log both with `cadlingua-log write` and compare with `cadlingua-log analyze --before`.
 
 ## Approve translations and reuse them (TMX)
