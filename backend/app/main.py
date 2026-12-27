@@ -33,7 +33,7 @@ from app.engine_iface import build_engine, capability_summary
 from app import security
 
 # Report surface of /api/translate: label counts by state and a verdict, from the manifest.
-from app.engine_iface import manifest_bundle, public_manifest, report_headers
+from app.engine_iface import approvals_from_sheet, manifest_bundle, public_manifest, report_headers
 
 try:
     from cadlingua import __version__ as APP_VERSION   # the engine package owns the version
@@ -223,10 +223,11 @@ async def _write_head_then_stream(file: UploadFile, dest: Path, head: bytes, max
     return total
 
 
-def _run_translation(in_path: Path, out_path: Path, target_lang: str):
+def _run_translation(in_path: Path, out_path: Path, target_lang: str, approved: dict | None = None):
     """Stateless per-call: no singleton mutation. Glossaries come from the GLOSSARY_<SRC>_<TGT>
     settings the engine was built with."""
-    return engine.translate_document(in_path, out_path, target_lang=target_lang)
+    extra = {"approved": approved} if approved else {}
+    return engine.translate_document(in_path, out_path, target_lang=target_lang, **extra)
 
 
 # --------------------------------------------------------------------------- routes
@@ -264,6 +265,7 @@ async def translate(
     file: UploadFile = File(...),
     target_lang: str = Form(default=""),
     require_complete: bool = Form(default=False),
+    review: UploadFile | None = File(default=None),     # the filled-in Excel sheet of an earlier translation
 ):
     rid = request.state.request_id
     fname = (file.filename or "").lower()
@@ -295,6 +297,15 @@ async def translate(
         if received == 0:
             raise HTTPException(400, "Empty file.")
 
+        approved = None
+        if review is not None and review.filename:
+            if not review.filename.lower().endswith(".xlsx"):
+                raise HTTPException(415, "The reviewed sheet must be an .xlsx file.")
+            sheet_path = tmpdir / "review.xlsx"
+            await _write_head_then_stream(review, sheet_path, b"", max_bytes)
+            approved = await run_in_threadpool(approvals_from_sheet, sheet_path, review.filename, effective_target,
+                                               demo=getattr(engine, "mock_mode", False))
+
         t0 = time.perf_counter()
         # TIMEOUT FOOTGUN (deferred fork, NOT implemented as a fake wait_for):
         # asyncio.wait_for() here would abort the await but NOT kill the threadpool
@@ -305,7 +316,7 @@ async def translate(
         try:
             async with _engine_lock:
                 counters = await run_in_threadpool(
-                    _run_translation, in_path, out_path, effective_target
+                    _run_translation, in_path, out_path, effective_target, approved
                 )
         except HTTPException:
             raise
@@ -350,9 +361,10 @@ async def translate(
             settled = is_settled(headers["X-Coverage"], headers["X-Validation"])
             headers["X-Require-Complete"] = "met" if settled else "not_met"
             status_code = 200 if settled else 409
-        if request.query_params.get("manifest") == "zip":
+        if (wanted := request.query_params.get("manifest")) in ("zip", "review"):
             # The drawing plus its per-label manifest (one record per label) in one download.
-            bundle = manifest_bundle(out_path, counters.get("manifest"), download_stem)
+            bundle = await run_in_threadpool(manifest_bundle, out_path, counters.get("manifest"), download_stem,
+                                             sheet=wanted == "review")
             response = FileResponse(str(bundle), status_code=status_code, filename=f"{download_stem}.zip",
                                     media_type="application/zip",
                                     background=BackgroundTask(_cleanup), headers=headers)

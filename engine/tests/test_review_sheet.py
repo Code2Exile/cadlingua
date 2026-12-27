@@ -37,6 +37,7 @@ def _fill(sheet, **rows):
             row[0].value = decision_and_text[0]
             if len(decision_and_text) > 1:
                 row[2].value = decision_and_text[1]
+    book.properties.keywords = "rewritten"        # LibreOffice does this when it saves
     book.save(sheet)
 
 
@@ -88,3 +89,41 @@ def test_other_files_are_refused_and_a_review_is_not_overwritten(files, tmp_path
     assert "another drawing" in capsys.readouterr().err
     assert review.main(["approve", path, "--sheet", path]) == 1 and "cannot be read" in capsys.readouterr().err
     assert _approved(path) == {}
+
+
+def test_the_sheet_alone_gives_the_approvals(files):
+    path, sheet = files
+    _fill(sheet, CHAPA_DE_ACERO=("yes", "Blech"), PELIGRO=("no", "ACHTUNG"), EJE=("yes", "WELLE"))
+    found = review.load_approvals([sheet], "DE")
+    assert {source: mark["text"] for source, mark in found.items()} == {"CHAPA DE ACERO": "Blech", "EJE": "WELLE"}
+
+
+@pytest.mark.parametrize("rows, lang, message", [
+    ({"EJE": ("yes", "WELLE")}, "FR", "are in DE and this run is into FR"),
+    ({"CHAPA DE ACERO": (None, "Blech"), "EJE": ("yes", "WELLE")}, "DE", "row 4: corrected but not marked"),
+    ({"EJE\n10_mm": ("yes", "WELLE 12 mm")}, "DE", "row 5: "),
+    ({}, "DE", "no approved labels"),
+])
+def test_a_sheet_that_cannot_be_used_alone(files, rows, lang, message):
+    _fill(files[1], **rows)
+    with pytest.raises(review.ReviewError, match=message):
+        review.load_approvals([files[1]], lang)
+
+
+def test_a_sheet_and_a_manifest_that_disagree(files, tmp_path):
+    _fill(files[1], CHAPA_DE_ACERO=("yes", "Blech"))
+    other = _write(tmp_path / "other.json", _label("1", "CHAPA DE ACERO", "STAHLBLECH"))
+    review.main(["approve", other, "--all"])
+    with pytest.raises(review.ReviewError, match="settle it first"):
+        review.load_approvals([other, files[1]], "DE")
+
+
+def test_a_sheet_of_a_demo_run_is_not_a_translation(tmp_path):
+    from cadlingua.review_sheet import write_sheet
+    manifest = json.loads(Path(_write(tmp_path / "d.json", _label("1", "EJE", "[DE] EJE"), demo=True)).read_text("utf-8"))
+    sheet = tmp_path / "d.xlsx"
+    write_sheet(sheet, manifest)
+    _fill(sheet, EJE=("yes",))
+    with pytest.raises(review.ReviewError, match="demo mode"):
+        review.load_approvals([sheet], "DE")
+    assert review.load_approvals([sheet], "DE", allow_demo=True)["EJE"]["text"] == "[DE] EJE"

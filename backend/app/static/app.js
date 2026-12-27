@@ -11,6 +11,7 @@ var ROWS = [
   ["X-Translated-Count", "Labels written by the translator"],
   ["X-Labels-Total", "Labels found in the drawing"],
   ["X-Labels-Translated", "Translated"],
+  ["X-Reused-Approvals", "Taken from your reviewed sheet"],
   ["X-Labels-Preserved", "Kept on purpose (numbers, codes, scales)"],
   ["X-Labels-Needs-Review", "To review (short labels, *U blocks, tolerances, safety text)", true],
   ["X-Labels-Unsupported", "Not translated: unsupported (tables, dimension blocks, proxies)", true],
@@ -31,10 +32,13 @@ $("form").addEventListener("submit", async (ev) => {
   fd.append("target_lang", $("target").value);
   const strict = $("strict").checked;
   if (strict) fd.append("require_complete", "true");
+  const reviewed = $("review").files[0];
+  if (reviewed) fd.append("review", reviewed);
+  const pack = $("sheet").checked ? "review" : (strict ? "zip" : "");
   $("go").disabled = true; $("report").hidden = true;
   status("Translating… large drawings can take a minute.");
   try {
-    const r = await fetch("/api/translate" + (strict ? "?manifest=zip" : ""), { method: "POST", body: fd });
+    const r = await fetch("/api/translate" + (pack ? "?manifest=" + pack : ""), { method: "POST", body: fd });
     // Delivered but not complete: the answer is a 409 that still carries the drawing and its manifest.
     const notMet = r.headers.get("X-Require-Complete") === "not_met";
     if (!r.ok && !notMet) {
@@ -43,7 +47,7 @@ $("form").addEventListener("submit", async (ev) => {
       throw new Error(`${r.status}: ${detail}`);
     }
     const blob = await r.blob();
-    const name = (f.name.replace(/\.dxf$/i, "")) + "_" + $("target").value + (strict ? ".zip" : ".dxf");
+    const name = (f.name.replace(/\.dxf$/i, "")) + "_" + $("target").value + (pack ? ".zip" : ".dxf");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = name; a.click();
     URL.revokeObjectURL(a.href);

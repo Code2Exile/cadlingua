@@ -24,7 +24,7 @@ from .inventory import MULTILEADER_TYPES
 from .manifest import NEEDS_REVIEW, SCHEMA, TRANSLATED, write_manifest
 from .mtext import mtext_plain
 from .postconditions import label_problem
-from .review_sheet import read_sheet, write_sheet
+from .review_sheet import read_approvals, read_sheet, write_sheet
 
 _LANG_RX = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 _NOT_XML_RX = re.compile("[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]")
@@ -54,6 +54,10 @@ def load_manifest(path: str | Path) -> dict[str, Any]:
     if manifest.get("delivery") != "delivered":
         raise ReviewError(f"{path}: the drawing was not delivered (delivery: {manifest.get('delivery')})")
     return manifest
+
+
+def stamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _name(label: dict[str, Any]) -> str:
@@ -94,7 +98,7 @@ def approve(manifest: dict[str, Any], *, labels: list[str] = (), every: bool = F
 
 def _mark(chosen: list[tuple[dict[str, Any], str | None]], by: str | None) -> list[dict[str, Any]]:
     """Mark each label with its text (None: the one it has). All are checked before any is marked."""
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = stamp()
     marks = []
     for label, text in chosen:
         if label["state"] not in (TRANSLATED, NEEDS_REVIEW):
@@ -106,7 +110,7 @@ def _mark(chosen: list[tuple[dict[str, Any], str | None]], by: str | None) -> li
         problem = label_problem(source, target, source, target)
         if problem:
             raise ReviewError(f"{_name(label)}: {problem[1]}")
-        marks.append({"text": target, "at": stamp, **({"by": by} if by else {})})
+        marks.append({"text": target, "at": now, **({"by": by} if by else {})})
     for (label, _), mark in zip(chosen, marks):
         label["approved"] = mark
     return [label for label, _ in chosen]
@@ -138,13 +142,22 @@ def approved_pairs(manifests: dict[str, dict[str, Any]]) -> tuple[str, dict[str,
     return targets.pop(), pairs
 
 
-def load_approvals(paths, target_lang: str) -> dict[str, dict[str, Any]]:
-    """{source text: approval} of earlier manifests, for a run into `target_lang`."""
-    found, pairs = approved_pairs({str(path): load_manifest(path) for path in paths})
-    if found != target_lang.upper():
-        raise ReviewError(f"the approved translations are in {found} and this run is into {target_lang}")
+def load_approvals(paths, target_lang: str, *, allow_demo: bool = False) -> dict[str, dict[str, Any]]:
+    """{source text: approval} of earlier manifests or filled-in sheets (.xlsx), for a run into `target_lang`."""
+    sheets = [path for path in paths if str(path).lower().endswith(".xlsx")]
+    manifests = {str(path): load_manifest(path) for path in paths if path not in sheets}
+    found = [("the manifests", *approved_pairs(manifests))] if manifests else []
+    found += [(str(path), *read_approvals(path, allow_demo=allow_demo)) for path in sheets]
+    pairs: dict[str, dict[str, Any]] = {}
+    for where, lang, approved in found:
+        if lang.upper() != target_lang.upper():
+            raise ReviewError(f"{where}: the approved translations are in {lang.upper()} and this run is into {target_lang}")
+        for source, mark in approved.items():
+            if pairs.setdefault(source, mark)["text"] != mark["text"]:
+                raise ReviewError(f"{where}: {source!r} is approved as {mark['text']!r} here and as "
+                                  f"{pairs[source]['text']!r} in another file; settle it first")
     if not pairs:
-        raise ReviewError("no approved labels: mark them first with `cadlingua-review approve`")
+        raise ReviewError("no approved labels: mark them first (`yes` in the sheet, or `cadlingua-review approve`)")
     return pairs
 
 

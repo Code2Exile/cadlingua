@@ -2,18 +2,26 @@
 
 `write_sheet` makes it from a manifest and `read_sheet` returns what the person marked, as
 [(labels, text)]. The hidden column with the handles ties a row to its labels; the original is compared
-too, so the sheet of another drawing is refused.
+too, so the sheet of another drawing is refused. `read_approvals` needs no manifest: it returns
+{original: approval}, to translate again with. The target language travels in the
+header of a hidden column: LibreOffice rewrites the file properties when it saves.
 """
 from __future__ import annotations
 
+import json
+import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from .manifest import NEEDS_REVIEW, TRANSLATED
 
-HEADERS = ("Approve? (yes)", "Original", "Translation (correct it here)", "Look at it because", "Labels", "Where", "Handles")
-WIDTHS = (15, 45, 45, 34, 8, 24, 10)
+HEADERS = ("Approve? (yes)", "Original", "Translation (correct it here)", "Look at it because", "Labels", "Where", "Handles",
+           "Proposed")
+WIDTHS = (15, 45, 45, 34, 8, 24, 10, 10)
 YES = {"yes", "y", "x", "ok", "true", "si", "sí", "s", "ja", "j", "oui"}
+NO = {"no", "n", "false", "nein", "non"}
+MAX_UNPACKED = 100 * 1024 * 1024      # bytes: a sheet of a very large drawing is a few MB
 WHY = {
     "two_letter_label": "two letters: kept, it may be a word",
     "short_uppercase_word": "short word: kept, it may be a code",
@@ -63,11 +71,11 @@ def write_sheet(path: str | Path, manifest: dict[str, Any]) -> int:
     book = Workbook()
     sheet = book.active
     sheet.title = "Review"
-    sheet.append(HEADERS)
+    sheet.append([*HEADERS, json.dumps({"target_lang": manifest.get("target_lang"), "demo": bool(manifest.get("demo"))})])
     for (original, final, why), labels in sorted(rows.items(), key=lambda row: not row[0][2]):
         where = ", ".join(dict.fromkeys(str(label.get("container", "")) for label in labels))
-        sheet.append(["", "", "", why, len(labels), _clean(where)[:200], " ".join(map(_name, labels))])
-        for column, text in ((2, original), (3, final)):
+        sheet.append(["", "", "", why, len(labels), _clean(where)[:200], " ".join(map(_name, labels)), ""])
+        for column, text in ((2, original), (3, final), (8, final)):
             cell = sheet.cell(sheet.max_row, column)
             cell.value, cell.data_type = _clean(text), "s"        # never a formula, a date or a number
             cell.number_format = "@"
@@ -76,9 +84,10 @@ def write_sheet(path: str | Path, manifest: dict[str, Any]) -> int:
     for row in sheet.iter_rows():
         for cell in row:
             cell.alignment = Alignment(wrap_text=True, vertical="top")
-    for letter, width in zip("ABCDEFG", WIDTHS):
+    for letter, width in zip("ABCDEFGH", WIDTHS):
         sheet.column_dimensions[letter].width = width
-    sheet.column_dimensions["G"].hidden = True
+    for letter in "GHI":
+        sheet.column_dimensions[letter].hidden = True
     sheet.freeze_panes = "A2"
     if rows:
         choice = DataValidation(type="list", formula1='"yes"', allow_blank=True, showErrorMessage=False)
@@ -90,38 +99,114 @@ def write_sheet(path: str | Path, manifest: dict[str, Any]) -> int:
     return len(rows)
 
 
-def read_sheet(path: str | Path, manifest: dict[str, Any]) -> tuple[list[tuple[list[dict[str, Any]], str]], list[int]]:
-    """([(labels, approved text)], rows that were corrected but not marked `yes`)."""
+@dataclass
+class _Row:
+    number: int
+    decision: str
+    original: str
+    text: str
+    names: str
+    proposed: str
+
+    @property
+    def approved(self) -> bool:
+        return self.decision.lower() in YES
+
+    @property
+    def forgotten(self) -> bool:
+        """Corrected, but neither approved nor rejected."""
+        return not self.decision and self.text != self.proposed
+
+    def problem(self) -> str | None:
+        if self.approved and not self.text:
+            return (f"row {self.number}: marked `{self.decision}` without a translation "
+                    f"(to keep {self.original!r} as it is, write it in that column)")
+        if self.decision and not self.approved and self.decision.lower() not in NO:
+            return f"row {self.number}: {self.decision!r} is not an answer: write yes, or leave it empty"
+        return None
+
+
+def _open(path: str | Path) -> tuple[dict[str, Any], list[_Row]]:
+    """What the sheet says about its run, and its rows."""
     from openpyxl import load_workbook
 
-    from .review import ReviewError, visible_text
+    from .review import ReviewError
 
     try:
-        sheet = load_workbook(path).worksheets[0]
+        with zipfile.ZipFile(path) as archive:
+            if sum(item.file_size for item in archive.infolist()) > MAX_UNPACKED:
+                raise ValueError("too large")
+        book = load_workbook(path)
+        rows = book.worksheets[0].iter_rows(values_only=True)
+        header = tuple(next(rows, ()))
     except Exception as exc:       # not a workbook, damaged, or not there: openpyxl raises a dozen types
         raise ReviewError(f"{path}: cannot be read as an Excel sheet ({exc})") from exc
-    rows = sheet.iter_rows(values_only=True)
-    if tuple(next(rows, ()))[:len(HEADERS)] != HEADERS:
-        raise ReviewError(f"{path}: not a sheet made by `cadlingua-review sheet`")
-    by_name = {_name(label): label for label in manifest["labels"]}
-    chosen, forgotten, problems = [], [], []
+    try:
+        about = json.loads(header[len(HEADERS)])
+    except (IndexError, TypeError, ValueError):
+        about = None
+    if header[:len(HEADERS)] != HEADERS or not isinstance(about, dict) or not about.get("target_lang"):
+        raise ReviewError(f"{path}: not a sheet made by CADlingua")
+    out = []
     for number, row in enumerate(rows, start=2):
-        decision, original, text, _, _, _, names = ("" if value is None else str(value).strip() for value in row[:7])
-        if not names:
-            continue
-        labels = [by_name.get(name) for name in names.split()]
-        if any(label is None or _clean(visible_text(label, "original")) != original for label in labels):
-            problems.append(f"row {number}: it is not in this manifest; is the sheet from another drawing or run?")
-        elif decision.lower() in YES:
-            if text:
-                chosen.append((labels, text))
-            else:
-                problems.append(f"row {number}: marked `{decision}` without a translation "
-                                f"(to keep {original!r} as it is, write it in that column)")
-        elif decision and decision.lower() not in ("no", "n", "false"):
-            problems.append(f"row {number}: {decision!r} is not an answer: write yes, or leave it empty")
-        elif not decision and text != (_clean(visible_text(labels[0], "final")) if labels[0]["changed"] else ""):
-            forgotten.append(number)
+        cells = ["" if value is None else str(value).strip() for value in row[:len(HEADERS)]]
+        if cells[6]:
+            out.append(_Row(number, *cells[:3], *cells[6:]))
+    return about, out
+
+
+def _refuse(problems: list[str]) -> None:
+    from .review import ReviewError
     if problems:
         raise ReviewError("nothing was approved:\n  " + "\n  ".join(problems))
+
+
+def read_sheet(path: str | Path, manifest: dict[str, Any]) -> tuple[list[tuple[list[dict[str, Any]], str]], list[int]]:
+    """([(labels, approved text)], rows that were corrected but not marked `yes`)."""
+    from .review import visible_text
+
+    by_name = {_name(label): label for label in manifest["labels"]}
+    chosen, forgotten, problems = [], [], []
+    for row in _open(path)[1]:
+        labels = [by_name.get(name) for name in row.names.split()]
+        if any(label is None or _clean(visible_text(label, "original")) != row.original for label in labels):
+            problems.append(f"row {row.number}: it is not in this manifest; is the sheet from another drawing or run?")
+        elif row.problem():
+            problems.append(row.problem())
+        elif row.approved:
+            chosen.append((labels, row.text))
+        elif row.forgotten:
+            forgotten.append(row.number)
+    _refuse(problems)
     return chosen, forgotten
+
+
+def read_approvals(path: str | Path, *, allow_demo: bool = False) -> tuple[str, dict[str, dict[str, Any]]]:
+    """(target language, {original: approval}) of a filled-in sheet, without its manifest.
+
+    Nobody is there to read a warning, so a row corrected and not marked stops it too."""
+    from .postconditions import label_problem
+    from .review import ReviewError, stamp
+
+    about, rows = _open(path)
+    if about.get("demo") and not allow_demo:
+        raise ReviewError(f"{path}: made in demo mode, nothing in it is a translation")
+    pairs: dict[str, dict[str, Any]] = {}
+    where: dict[str, int] = {}
+    problems = []
+    for row in rows:
+        problem = row.problem()
+        if not problem and row.forgotten:
+            problem = f"row {row.number}: corrected but not marked: write yes to approve it, or no to leave it out"
+        if not problem and row.approved:
+            changed = label_problem(row.original, row.text, row.original, row.text)
+            if changed:
+                problem = f"row {row.number}: {changed[1]}"
+            elif pairs.get(row.original, {"text": row.text})["text"] != row.text:
+                problem = f"row {row.number}: {row.original!r} has another translation in row {where[row.original]}"
+        if problem:
+            problems.append(problem)
+        elif row.approved:
+            pairs[row.original], where[row.original] = {"text": row.text, "at": stamp()}, row.number
+    _refuse(problems)
+    return str(about["target_lang"]), pairs
