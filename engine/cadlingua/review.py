@@ -1,0 +1,215 @@
+"""`cadlingua-review`: mark labels of a manifest as approved, and export the approved ones as TMX.
+
+`translated` means a machine did it. A translation memory made of that would repeat its mistakes, so
+only what a person approved is exported. The mark lives in the manifest, on the label:
+
+    "approved": {"text": "Stahlblech", "at": "2026-12-27T10:00:00Z", "by": "IF"}
+
+`text` is what a reader sees (no MTEXT format codes). It can be a correction (`--text`): that changes
+the memory, not the drawing.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from . import __version__
+from .inventory import MULTILEADER_TYPES
+from .manifest import NEEDS_REVIEW, SCHEMA, TRANSLATED, write_manifest
+from .mtext import mtext_plain
+from .postconditions import label_problem
+
+_LANG_RX = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*")
+_NOT_XML_RX = re.compile("[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]")
+
+
+class ReviewError(ValueError):
+    """Something the user has to fix; the message is the whole output."""
+
+
+def visible_text(label: dict[str, Any], key: str) -> str:
+    """The text of a label as it is read, without MTEXT format codes."""
+    raw = label.get(key) or ""
+    kind, name = label["entity_type"], label["field"]
+    has_codes = kind == "MTEXT" or (kind in MULTILEADER_TYPES and name == "content")   # as in inventory.py
+    return (mtext_plain(raw) if has_codes else raw).strip()
+
+
+def load_manifest(path: str | Path) -> dict[str, Any]:
+    try:
+        manifest = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ReviewError(f"{path}: cannot be read as a manifest ({exc})") from exc
+    if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA:
+        raise ReviewError(f"{path}: not a CADlingua manifest ({SCHEMA})")
+    if manifest.get("demo"):
+        raise ReviewError(f"{path}: made in demo mode, nothing in it is a translation")
+    if manifest.get("delivery") != "delivered":
+        raise ReviewError(f"{path}: the drawing was not delivered (delivery: {manifest.get('delivery')})")
+    return manifest
+
+
+def _name(label: dict[str, Any]) -> str:
+    return f"{label['handle']}:{label['field']}"
+
+
+def _find(manifest: dict[str, Any], wanted: str) -> dict[str, Any]:
+    """The label of `HANDLE`, or `HANDLE:field` when an entity has more than one."""
+    handle, _, name = wanted.partition(":")
+    found = [label for label in manifest["labels"]
+             if label["handle"].upper() == handle.upper() and name in ("", label["field"])]
+    if not found:
+        raise ReviewError(f"{wanted}: no such label in the manifest")
+    if len(found) > 1:
+        raise ReviewError(f"{wanted}: several labels, name one: {', '.join(map(_name, found))}")
+    return found[0]
+
+
+def approve(manifest: dict[str, Any], *, labels: list[str] = (), every: bool = False,
+            text: str | None = None, by: str | None = None, undo: bool = False) -> list[dict[str, Any]]:
+    """Mark (or, with `undo`, unmark) labels; return the ones that changed.
+
+    `every` takes the labels in state `translated` that are not safety text. Safety text and
+    `needs_review` have to be named one by one: that is what the review is for.
+    """
+    if every:
+        chosen = [label for label in manifest["labels"]
+                  if ("approved" in label if undo else
+                      label["state"] == TRANSLATED and label["changed"]
+                      and not label.get("safety") and "approved" not in label)]
+    else:
+        chosen = [_find(manifest, wanted) for wanted in labels]
+    if undo:
+        return [label for label in chosen if label.pop("approved", None)]
+
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    marks = []
+    for label in chosen:       # check them all before marking any
+        if label["state"] not in (TRANSLATED, NEEDS_REVIEW):
+            raise ReviewError(f"{_name(label)}: its state is {label['state']}, there is no translation to approve")
+        if text is None and not label["changed"]:
+            raise ReviewError(f"{_name(label)}: it was kept as it was; give its translation with --text")
+        source = visible_text(label, "original")
+        target = visible_text(label, "final") if text is None else text.strip()
+        problem = label_problem(source, target, source, target)
+        if problem:
+            raise ReviewError(f"{_name(label)}: {problem[1]}")
+        marks.append({"text": target, "at": stamp, **({"by": by} if by else {})})
+    for label, mark in zip(chosen, marks):
+        label["approved"] = mark
+    return chosen
+
+
+def approved_pairs(manifests: dict[str, dict[str, Any]]) -> tuple[str, dict[str, dict[str, Any]]]:
+    """Target language and {source text: approval} over several manifests (by path)."""
+    targets = {str(manifest.get("target_lang") or "").upper() for manifest in manifests.values()}
+    if len(targets) != 1:
+        raise ReviewError(f"one TMX holds one target language, and these manifests have: {', '.join(sorted(targets))}")
+    pairs: dict[str, dict[str, Any]] = {}
+    where: dict[str, str] = {}
+    conflicts = []
+    for path, manifest in manifests.items():
+        for label in manifest["labels"]:
+            mark = label.get("approved")
+            if not mark:
+                continue
+            source, here = visible_text(label, "original"), f"{Path(path).name} {_name(label)}"
+            if _NOT_XML_RX.search(source + mark["text"]):
+                raise ReviewError(f"{here}: it has a control character that XML does not allow")
+            if source not in pairs:
+                pairs[source], where[source] = mark, here
+            elif pairs[source]["text"] != mark["text"]:
+                conflicts.append(f"  {source!r}: {pairs[source]['text']!r} ({where[source]}) / {mark['text']!r} ({here})")
+    if conflicts:
+        raise ReviewError("the same text was approved with different translations; settle them first:\n"
+                          + "\n".join(conflicts))
+    return targets.pop(), pairs
+
+
+def write_tmx(path: str | Path, source_lang: str, target_lang: str, pairs: dict[str, dict[str, Any]]) -> Path:
+    lang = "{http://www.w3.org/XML/1998/namespace}lang"
+    root = ET.Element("tmx", version="1.4")
+    ET.SubElement(root, "header", {
+        "creationtool": "CADlingua", "creationtoolversion": __version__, "segtype": "block",
+        "o-tmf": SCHEMA, "adminlang": "en", "srclang": source_lang, "datatype": "plaintext"})
+    body = ET.SubElement(root, "body")
+    for source, mark in pairs.items():
+        attributes = {"creationdate": re.sub(r"[-:]", "", mark["at"])}
+        if mark.get("by"):
+            attributes["creationid"] = mark["by"]
+        unit = ET.SubElement(body, "tu", attributes)
+        for code, text in ((source_lang, source), (target_lang, mark["text"])):
+            ET.SubElement(ET.SubElement(unit, "tuv", {lang: code}), "seg").text = text
+    ET.indent(root)
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    ET.ElementTree(root).write(tmp, encoding="utf-8", xml_declaration=True)
+    tmp.replace(target)
+    return target
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="cadlingua-review", description="Approve labels of a manifest and export the approved ones as TMX.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    mark = commands.add_parser("approve", help="Mark labels as approved by a person")
+    mark.add_argument("manifest", help="<drawing>.manifest.json")
+    which = mark.add_mutually_exclusive_group(required=True)
+    which.add_argument("--all", action="store_true",
+                       help="Every label in state `translated`, except safety text")
+    which.add_argument("--label", action="append", metavar="HANDLE[:FIELD]", default=[],
+                       help="One label; repeat for more. The only way for `needs_review` and safety text")
+    mark.add_argument("--text", help="Approve this translation instead (one --label). The drawing does not change")
+    mark.add_argument("--by", help="Who approves. It is written in the manifest and in the TMX")
+    mark.add_argument("--undo", action="store_true", help="Remove the mark instead")
+
+    export = commands.add_parser("tmx", help="Write the approved labels as TMX 1.4")
+    export.add_argument("manifests", nargs="+", metavar="manifest")
+    export.add_argument("--source", required=True, help="Language of the originals, e.g. ES (the manifest does not record it)")
+    export.add_argument("-o", "--output", required=True, help="Output .tmx file")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "approve":
+            if args.text is not None and (len(args.label) != 1 or args.undo):
+                parser.error("--text goes with exactly one --label")
+            manifest = load_manifest(args.manifest)
+            changed = approve(manifest, labels=args.label, every=args.all, text=args.text, by=args.by, undo=args.undo)
+            if changed:
+                write_manifest(args.manifest, manifest)
+            total = sum("approved" in label for label in manifest["labels"])
+            print(f"{len(changed)} {'unmarked' if args.undo else 'approved'}, {total} approved in total")
+            pending = [_name(label) for label in manifest["labels"] if "approved" not in label
+                       and (label["state"] == NEEDS_REVIEW or label["state"] == TRANSLATED and label.get("safety"))]
+            if pending and not args.undo:
+                print(f"To review one by one with --label: {', '.join(pending)}")
+        else:
+            if not args.output.lower().endswith(".tmx"):
+                raise ReviewError(f"{args.output}: the output must end in .tmx")
+            if not _LANG_RX.fullmatch(args.source):
+                raise ReviewError(f"--source {args.source}: not a language code")
+            target_lang, pairs = approved_pairs({path: load_manifest(path) for path in args.manifests})
+            if not pairs:
+                raise ReviewError("no approved labels: mark them first with `cadlingua-review approve`")
+            written = write_tmx(args.output, args.source.upper(), target_lang, pairs)
+            print(f"{len(pairs)} approved translations {args.source.upper()} -> {target_lang} written to {written}")
+    except (ReviewError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

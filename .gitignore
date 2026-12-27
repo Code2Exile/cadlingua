@@ -17,6 +17,8 @@
 *.dwg
 *.dxf
 *.manifest.json
+# So does a TMX: it holds the approved labels.
+*.tmx
 !engine/demo_corpus/*.dxf
 !public_corpus/*.dxf
 !public_corpus/ezdxf_mit/*.dxf
