@@ -239,6 +239,20 @@ translate a drawing with and without it, log both with `cadlingua-log write` and
 `translated` means a machine did it. `cadlingua-review` records which translations a person approved, and writes only
 those to a TMX file, the exchange format of translation memories:
 
+The easy way is an Excel sheet, with one row per different text and what needs a look first:
+
+```bash
+cadlingua-review sheet plan_DE.dxf.manifest.json                               # writes plan_DE.dxf.review.xlsx
+cadlingua-review approve plan_DE.dxf.manifest.json --sheet plan_DE.dxf.review.xlsx --by "Your name"
+cadlingua plan.dxf --target DE -o plan_DE.dxf --reuse plan_DE.dxf.manifest.json    # the drawing with your corrections
+```
+
+Between the first command and the second, open the sheet, write `yes` in the rows you approve, and correct the translation
+where it is wrong. Rows without `yes` are not approved, and a mistake in one row stops all of them and says which row it is.
+If the sheet says to look at the drawing, do it: an approval settles the text, not a format that moved.
+
+The same, label by label:
+
 ```bash
 cadlingua-review approve plan_DE.dxf.manifest.json --all --by "Your name"      # every `translated` label but safety text
 cadlingua-review approve plan_DE.dxf.manifest.json --label 8F                  # one label, by its handle
@@ -248,8 +262,8 @@ cadlingua-review tmx plan_DE.dxf.manifest.json other_DE.dxf.manifest.json --sour
 
 - Read the labels before `--all`: it is your approval, not a check. `needs_review` labels and safety text always have to
   be named one by one, and the command lists the ones that are left.
-- `--text` changes what goes into the memory, **not the drawing**: correct that in your CAD tool. A correction that
-  changes a number, a code or a unit is refused.
+- A correction (`--text`, or in the sheet) does not change the drawing you already have: translate it again with `--reuse`.
+  A correction that changes a number, a code or a unit is refused.
 - The export stops if the same text was approved with two translations. `--source` is the language of the originals: the manifest
   does not record it, so do not mix drawings in different languages.
 - `--undo` removes a mark. If you translate a drawing again, the manifest with your approvals is kept as

@@ -24,6 +24,7 @@ from .inventory import MULTILEADER_TYPES
 from .manifest import NEEDS_REVIEW, SCHEMA, TRANSLATED, write_manifest
 from .mtext import mtext_plain
 from .postconditions import label_problem
+from .review_sheet import read_sheet, write_sheet
 
 _LANG_RX = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 _NOT_XML_RX = re.compile("[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]")
@@ -88,9 +89,14 @@ def approve(manifest: dict[str, Any], *, labels: list[str] = (), every: bool = F
     if undo:
         return [label for label in chosen if label.pop("approved", None)]
 
+    return _mark([(label, text) for label in chosen], by)
+
+
+def _mark(chosen: list[tuple[dict[str, Any], str | None]], by: str | None) -> list[dict[str, Any]]:
+    """Mark each label with its text (None: the one it has). All are checked before any is marked."""
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     marks = []
-    for label in chosen:       # check them all before marking any
+    for label, text in chosen:
         if label["state"] not in (TRANSLATED, NEEDS_REVIEW):
             raise ReviewError(f"{_name(label)}: its state is {label['state']}, there is no translation to approve")
         if text is None and not label["changed"]:
@@ -101,9 +107,9 @@ def approve(manifest: dict[str, Any], *, labels: list[str] = (), every: bool = F
         if problem:
             raise ReviewError(f"{_name(label)}: {problem[1]}")
         marks.append({"text": target, "at": stamp, **({"by": by} if by else {})})
-    for label, mark in zip(chosen, marks):
+    for (label, _), mark in zip(chosen, marks):
         label["approved"] = mark
-    return chosen
+    return [label for label, _ in chosen]
 
 
 def approved_pairs(manifests: dict[str, dict[str, Any]]) -> tuple[str, dict[str, dict[str, Any]]]:
@@ -177,9 +183,14 @@ def build_parser() -> argparse.ArgumentParser:
                        help="Every label in state `translated`, except safety text")
     which.add_argument("--label", action="append", metavar="HANDLE[:FIELD]", default=[],
                        help="One label; repeat for more. The only way for `needs_review` and safety text")
+    which.add_argument("--sheet", metavar="FILE.xlsx", help="The rows marked `yes` in the Excel sheet of `cadlingua-review sheet`")
     mark.add_argument("--text", help="Approve this translation instead (one --label). The drawing does not change")
     mark.add_argument("--by", help="Who approves. It is written in the manifest and in the TMX")
     mark.add_argument("--undo", action="store_true", help="Remove the mark instead")
+
+    table = commands.add_parser("sheet", help="Write the labels to review as an Excel sheet")
+    table.add_argument("manifest", help="<drawing>.manifest.json")
+    table.add_argument("-o", "--output", help="Output .xlsx file. Defaults to <drawing>.review.xlsx next to the manifest")
 
     export = commands.add_parser("tmx", help="Write the approved labels as TMX 1.4")
     export.add_argument("manifests", nargs="+", metavar="manifest")
@@ -195,8 +206,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "approve":
             if args.text is not None and (len(args.label) != 1 or args.undo):
                 parser.error("--text goes with exactly one --label")
+            if args.sheet and args.undo:
+                parser.error("--undo goes with --label or --all")
             manifest = load_manifest(args.manifest)
-            changed = approve(manifest, labels=args.label, every=args.all, text=args.text, by=args.by, undo=args.undo)
+            if args.sheet:
+                rows, forgotten = read_sheet(args.sheet, manifest)
+                changed = _mark([(label, text) for labels, text in rows for label in labels], args.by)
+                if forgotten:
+                    print(f"WARNING: corrected but not marked `yes`, so not approved: row {', '.join(map(str, forgotten))}",
+                          file=sys.stderr)
+            else:
+                changed = approve(manifest, labels=args.label, every=args.all, text=args.text, by=args.by, undo=args.undo)
             if changed:
                 write_manifest(args.manifest, manifest)
             total = sum("approved" in label for label in manifest["labels"])
@@ -205,6 +225,14 @@ def main(argv: list[str] | None = None) -> int:
                        and (label["state"] == NEEDS_REVIEW or label["state"] == TRANSLATED and label.get("safety"))]
             if pending and not args.undo:
                 print(f"To review one by one with --label: {', '.join(pending)}")
+        elif args.command == "sheet":
+            output = Path(args.output or re.sub(r"(\.manifest)?\.json$", "", args.manifest) + ".review.xlsx")
+            if output.suffix.lower() != ".xlsx":
+                raise ReviewError(f"{output}: the output must end in .xlsx")
+            if not args.output and output.exists():
+                raise ReviewError(f"{output} exists and may hold your review; give another name with -o")
+            count = write_sheet(output, load_manifest(args.manifest))
+            print(f"{count} different texts to review written to {output}")
         else:
             if not args.output.lower().endswith(".tmx"):
                 raise ReviewError(f"{args.output}: the output must end in .tmx")
