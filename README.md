@@ -318,12 +318,13 @@ terminology and `glossary_active` is `false` in the summary.
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt     # this checkout as an editable package, with the web extra, plus pytest
+pip install -r requirements-dev.txt     # this checkout as an editable package, with the web extra, plus pytest and pytest-cov
 python run_tests.py                     # all the offline tests, no key and no network needed
 ```
 
 `run_tests.py` runs pytest and then four whole-run checks (fuzzed drawings, a dry run over the
-corpora, the demo corpus, a secret-shape scan). One file at a time:
+corpora, the demo corpus, a secret-shape scan). It also fails if the coverage of the pytest run
+drops under the minimum in `pyproject.toml`. One file at a time:
 `python -m pytest engine/tests/test_inventory.py`, or just `python engine/tests/test_inventory.py`.
 
 ## Project layout

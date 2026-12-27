@@ -42,3 +42,15 @@ include = ["cadlingua*"]
 # scripts, not test functions (chaos, dry run over the corpora, demo corpus validation, secret scan).
 testpaths = ["backend/tests", "engine/tests"]
 python_files = ["test_*.py", "smoke_offline.py", "h_fixes_regression.py"]
+
+[tool.coverage.run]
+# Several tests run the command line in its own process: `patch = subprocess` measures those too.
+source = ["engine/cadlingua", "backend/app"]
+branch = false
+parallel = true
+patch = ["subprocess"]
+
+[tool.coverage.report]
+# `python run_tests.py` (and so CI) fails below this. Measured on Linux when it was set: 89.996 %.
+fail_under = 89
+precision = 2

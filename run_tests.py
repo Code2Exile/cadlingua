@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Run the whole offline test suite (no DeepL key, no network).
 
-    pip install -r requirements-dev.txt     # the package from this checkout (editable, with the web extra) plus pytest
+    pip install -r requirements-dev.txt     # the package from this checkout (editable, with the web extra), pytest and pytest-cov
     python run_tests.py
 
 It runs pytest over backend/tests and engine/tests (configured in pyproject.toml) and
 then the checks that are whole-run scripts rather than test functions, and reports PASS/FAIL per
-file. Every test file also runs on its own: `python engine/tests/test_inventory.py`, or
+file. It also measures the coverage of the pytest run and fails under the minimum in pyproject.toml
+([tool.coverage.report] fail_under). Every test file also runs on its own: `python engine/tests/test_inventory.py`, or
 `python -m pytest engine/tests/test_inventory.py`.
 """
 from __future__ import annotations
@@ -38,7 +39,8 @@ def _env() -> dict[str, str]:
 
 def _run_pytest() -> tuple[dict[str, list[int]], str, int]:
     """Per test file: [passed, not passed]. Also pytest's output and exit code."""
-    proc = subprocess.run([sys.executable, "-m", "pytest", "-rA", "-q", "--no-header", "-p", "no:cacheprovider"],
+    proc = subprocess.run([sys.executable, "-m", "pytest", "-rA", "-q", "--no-header", "-p", "no:cacheprovider",
+                           "--cov", "--cov-report=term:skip-covered"],
                           cwd=ROOT, env=_env(), capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
     files: dict[str, list[int]] = {}
@@ -53,8 +55,9 @@ def _run_pytest() -> tuple[dict[str, list[int]], str, int]:
 def main() -> int:
     try:
         import pytest  # noqa: F401
+        import pytest_cov  # noqa: F401
     except ImportError:
-        print("pytest is not installed. Install the test tools first:\n"
+        print("pytest or pytest-cov is not installed. Install the test tools first:\n"
               "    pip install -r requirements-dev.txt")
         return 2
 
@@ -69,6 +72,13 @@ def main() -> int:
         print(f"{'PASS' if ok else 'FAIL'}  {name:45s} {passed}/{passed + bad} tests passed")
         if not ok:
             failed.append(name)
+    coverage = re.search(r"^TOTAL\s.*?([\d.]+)%", output, re.M)
+    if coverage:
+        print(f"      coverage of the pytest run: {coverage.group(1)} %")
+    if "Coverage failure" in output:
+        total += 1
+        failed.append("coverage")
+        print("FAIL  coverage is under the minimum (fail_under in pyproject.toml)")
     if code != 0 and not failed:
         # pytest itself failed (collection error, bad option): never report that as green.
         total += 1
