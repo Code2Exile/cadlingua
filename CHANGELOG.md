@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
   for the web app. A drawing that is delivered but not settled answers 409 with the drawing as the body and
   `X-Require-Complete: not_met`. Without the field nothing changes.
 
+### Fixed
+- `DeepLGlossaryManager.update_glossary_terms` replaces a glossary created by an earlier run. It only deleted the one
+  in its own cache, so in a new process it kept the old glossary and still answered that it had been updated.
+
 ## [1.0.0] - 2026-12-18
 
 ### Removed
