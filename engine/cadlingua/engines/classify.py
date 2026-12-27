@@ -88,6 +88,21 @@ class ClassifyMixin:
             return False, "mostly_digits"      # A-02, REF 12345: reads as a code
         return False, "short_label"            # Nº 5, S/N: one or two letters, may be a word
 
+    @staticmethod
+    def _guess_language(text):
+        """ES, EN or None, by langdetect. It is case-sensitive and was trained on running text: a
+        label in capitals, as drawings are lettered, must reach it in lower case."""
+        try:
+            from langdetect import detect, DetectorFactory
+            DetectorFactory.seed = 0  # determinism
+            guess = detect(text.lower())
+        except Exception as e:
+            logger.debug(f"langdetect failed: {e}")
+            return None
+        # Not "DE": if it's already German, let DeepL pass it through
+        # without forcing source=DE target=DE which DeepL may refuse to translate.
+        return {"es": "ES", "ca": "ES", "gl": "ES", "en": "EN"}.get(guess)
+
     def _detect_source_lang(self, text):
         config = getattr(self, "config", {}) or {}
         normalized = self._normalize_for_classification(text)
@@ -108,16 +123,9 @@ class ClassifyMixin:
                 and not config.get("disable_langdetect")
                 and len(words) >= 2
                 and total_alpha >= 10):
-            try:
-                from langdetect import detect, DetectorFactory
-                DetectorFactory.seed = 0  # determinism
-                guess = detect(text)
-                if guess in ("es", "ca", "gl"):
-                    return "ES"
-                if guess == "en":
-                    return "EN"
-            except Exception as e:
-                logger.debug(f"langdetect tiebreaker failed for mixed-lang text: {e}")
+            guess = self._guess_language(text)
+            if guess:
+                return guess
         if en_hits > 0 and es_hits > 0:
             # H3: still ambiguous after langdetect — fall back to configured source_lang
             # so glossary still applies. Prior behavior returned None unconditionally.
@@ -132,18 +140,9 @@ class ClassifyMixin:
         if (not config.get("disable_langdetect")
                 and len(words) >= 2
                 and total_alpha >= 10):
-            try:
-                from langdetect import detect, DetectorFactory
-                DetectorFactory.seed = 0  # determinism
-                guess = detect(text)
-                if guess in ("es", "ca", "gl"):
-                    return "ES"
-                if guess == "en":
-                    return "EN"
-                # Don't return "DE" — if it's already German, let DeepL pass it through
-                # without forcing source=DE target=DE which DeepL may refuse to translate.
-            except Exception as e:
-                logger.debug(f"langdetect generic fallback failed: {e}")
+            guess = self._guess_language(text)
+            if guess:
+                return guess
 
         configured = config.get("source_lang")
         if configured and self._target_is_english():
