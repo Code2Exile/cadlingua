@@ -37,6 +37,7 @@ from app.engine_iface import manifest_bundle, public_manifest, report_headers
 
 try:
     from cadlingua import __version__ as APP_VERSION   # the engine package owns the version
+    from cadlingua.manifest import is_settled
 except ImportError as _exc:                             # not installed: say what to run, once
     raise RuntimeError(
         "The cadlingua package is not installed in this Python environment. "
@@ -262,6 +263,7 @@ async def translate(
     request: Request,
     file: UploadFile = File(...),
     target_lang: str = Form(default=""),
+    require_complete: bool = Form(default=False),
 ):
     rid = request.state.request_id
     fname = (file.filename or "").lower()
@@ -341,14 +343,21 @@ async def translate(
         }
         if getattr(engine, "mock_mode", False):
             headers["X-Mock-Translation"] = "true"
+        status_code = 200
+        if require_complete:
+            # Same rule as `cadlingua --require-complete`. The drawing is still the body: 409 only keeps
+            # a script from taking it for a finished translation (422 means nothing was delivered).
+            settled = is_settled(headers["X-Coverage"], headers["X-Validation"])
+            headers["X-Require-Complete"] = "met" if settled else "not_met"
+            status_code = 200 if settled else 409
         if request.query_params.get("manifest") == "zip":
             # The drawing plus its per-label manifest (one record per label) in one download.
             bundle = manifest_bundle(out_path, counters.get("manifest"), download_stem)
-            response = FileResponse(str(bundle), filename=f"{download_stem}.zip",
+            response = FileResponse(str(bundle), status_code=status_code, filename=f"{download_stem}.zip",
                                     media_type="application/zip",
                                     background=BackgroundTask(_cleanup), headers=headers)
         else:
-            response = FileResponse(str(out_path), filename=f"{download_stem}.dxf",
+            response = FileResponse(str(out_path), status_code=status_code, filename=f"{download_stem}.dxf",
                                     media_type="application/octet-stream",
                                     background=BackgroundTask(_cleanup), headers=headers)
         handed_over = True

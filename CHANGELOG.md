@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `require_complete=true` on `POST /api/translate`, and a checkbox on the upload page: the rule of `--require-complete`
+  for the web app. A drawing that is delivered but not settled answers 409 with the drawing as the body and
+  `X-Require-Complete: not_met`. Without the field nothing changes.
+
 ## [1.0.0] - 2026-12-18
 
 ### Removed

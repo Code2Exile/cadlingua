@@ -209,6 +209,11 @@ that is not a language code (`EN` and `PT` need a region), 403 for a request fro
 is not a DXF, 413 for an upload over the limit, 422 when a check before delivery failed, and 502 when the translator
 failed for every label (nothing is written).
 
+With the form field `require_complete=true`, a drawing that is delivered but not settled answers **409** instead of 200, by the
+same rule as `--require-complete`. The drawing is still the body of that answer, and `X-Require-Complete` is `met` or `not_met`.
+Read that header to tell it from an error: `curl -f` drops the body of a 409. The upload page has it as a checkbox, which downloads
+the ZIP below and says in red when the translation is not complete.
+
 `POST /api/translate?manifest=zip` returns a ZIP with the drawing and its manifest. The older
 headers (`X-Translated-Count`, `X-Skipped-Count`, `X-Failed-Count`, `X-Anon-Block-Count`,
 `X-Gdt-Lossy-Count`, `X-Proxy-Entity-Count`, `X-Any-Silent-Risk`) are still sent; `X-Completeness`

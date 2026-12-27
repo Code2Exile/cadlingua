@@ -177,6 +177,12 @@ def build_manifest(*, records: list[LabelRecord], inventory, input_path, output_
     }
 
 
+def is_settled(coverage: str | None, validation: str | None) -> bool:
+    """The rule of `--require-complete` and of the web app's `require_complete`: every label is
+    translated or preserved on purpose, and the checks before delivery compared everything."""
+    return coverage in ("complete", "no_labels") and validation == "passed"
+
+
 def summary_of(manifest: dict[str, Any]) -> dict[str, Any]:
     """The short form for the CLI summary and the API headers: counts, verdict, validation."""
     validation = manifest.get("validation") or {}

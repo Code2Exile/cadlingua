@@ -29,17 +29,21 @@ $("form").addEventListener("submit", async (ev) => {
   const fd = new FormData();
   fd.append("file", f);
   fd.append("target_lang", $("target").value);
+  const strict = $("strict").checked;
+  if (strict) fd.append("require_complete", "true");
   $("go").disabled = true; $("report").hidden = true;
   status("Translating… large drawings can take a minute.");
   try {
-    const r = await fetch("/api/translate", { method: "POST", body: fd });
-    if (!r.ok) {
+    const r = await fetch("/api/translate" + (strict ? "?manifest=zip" : ""), { method: "POST", body: fd });
+    // Delivered but not complete: the answer is a 409 that still carries the drawing and its manifest.
+    const notMet = r.headers.get("X-Require-Complete") === "not_met";
+    if (!r.ok && !notMet) {
       let detail = r.statusText;
       try { const j = await r.json(); detail = j.detail || j.error || JSON.stringify(j); } catch (_) {}
       throw new Error(`${r.status}: ${detail}`);
     }
     const blob = await r.blob();
-    const name = (f.name.replace(/\.dxf$/i, "")) + "_" + $("target").value + ".dxf";
+    const name = (f.name.replace(/\.dxf$/i, "")) + "_" + $("target").value + (strict ? ".zip" : ".dxf");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = name; a.click();
     URL.revokeObjectURL(a.href);
@@ -53,7 +57,8 @@ $("form").addEventListener("submit", async (ev) => {
       $("rows").appendChild(tr);
     }
     $("report").hidden = false;
-    status(`Done: ${name} downloaded.`, "ok");
+    if (notMet) status(`NOT COMPLETE: ${name} downloaded, but some labels or checks are still open. See the report below and the manifest in the ZIP.`, "err");
+    else status(`Done: ${name} downloaded.`, "ok");
   } catch (e) {
     status(e.message, "err");
   } finally {
