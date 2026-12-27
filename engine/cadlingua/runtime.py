@@ -5,8 +5,8 @@ import logging
 import os
 import re
 import sys
-from pathlib import Path
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from .engines.deepl_glossary_manager import DeepLGlossaryManager
