@@ -19,6 +19,8 @@
 *.manifest.json
 # So does a TMX: it holds the approved labels.
 *.tmx
+# And a log of `cadlingua-log`: every text of the drawing.
+*.jsonl
 !engine/demo_corpus/*.dxf
 !public_corpus/*.dxf
 !public_corpus/ezdxf_mit/*.dxf
